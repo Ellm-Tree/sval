@@ -9,6 +9,11 @@ import {
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 import { SvalFormControl } from "chrome://browser/content/sval/elements/sval-form-control.mjs";
 
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/common.ftl");
+
 /** The looks a choice is drawn in (`sval-choice.css`). */
 const LOOKS = new Set(["segments", "cards", "tiles", "list"]);
 
@@ -163,7 +168,7 @@ export class SvalChoice extends SvalFormControl {
     if (this.required && !this.selectedOption) {
       invalid = {
         flags: { valueMissing: true },
-        message: "Choose one of these options.",
+        message: text("elements-choice-missing"),
         anchor: this.#tabStop?.radio,
       };
     }

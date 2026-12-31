@@ -32,6 +32,10 @@ import {
   slotsIn,
 } from "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs";
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -240,6 +244,14 @@ export class SvalHomeFavoritesParent extends JSWindowActorParent {
         enabled,
         tiles,
         isolatedText: ISOLATED_PIN_TEXT,
+        // The page has no access to Sval's text, so it is sent what it says
+        // after a move: one line for each place a tile can land.
+        movedTexts: tiles.map((_, at) =>
+          text("home-favorites-moved", {
+            position: at + 1,
+            count: tiles.length,
+          })
+        ),
       });
     } catch {
       // The page went away while the row was read.
@@ -400,7 +412,9 @@ export class SvalHomeFavoritesParent extends JSWindowActorParent {
 
 /**
  * A tile with the icon this device keeps for its favorite, and its
- * children's, for the page to show before `page-icon:`.
+ * children's, for the page to show before `page-icon:`. A folder carries
+ * the name of the button that goes back to it, which the page has no access
+ * to Sval's text to make.
  *
  * @param {object} tile
  * @returns {object}
@@ -409,6 +423,10 @@ function withIcon(tile) {
   return {
     ...tile,
     icon: tile.url ? SvalFavoriteIcons.iconFor(tile.url) : null,
+    backLabel:
+      tile.kind === "folder"
+        ? text("home-favorites-back-to", { name: tile.name ?? "" })
+        : null,
     children: tile.children?.map(withIcon) ?? null,
   };
 }

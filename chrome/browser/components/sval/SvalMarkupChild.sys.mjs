@@ -30,6 +30,7 @@ import {
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 import { AWAY_LABELS } from "moz-src:///browser/components/sval/SvalMarkupRecord.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import { whenOf } from "moz-src:///browser/components/sval/SvalMarkupWhen.sys.mjs";
 import { unpack } from "moz-src:///browser/components/sval/SvalMarkupShare.sys.mjs";
 import {
@@ -128,13 +129,18 @@ const MARKER_HEIGHT = 34;
 const PAGE_TOP = 8;
 const MARKER_GAP = 4;
 const PAGE_STEP = MARKER_HEIGHT + MARKER_GAP;
-// What the element tool's outline says, in the element picker's words.
-const POINTING_COPY = {
-  title: "Click part of the page",
-  choose: "Choose",
-  verb: "Mark up",
+const text = textFrom("sval/markup.ftl");
+
+/**
+ * @returns {object} What the element tool's outline says, in the element
+ *   picker's words.
+ */
+const pointingCopy = () => ({
+  title: text("markup-pointing-title"),
+  choose: text("markup-pointing-choose"),
+  verb: text("markup-pointing-verb"),
   icon: "markup",
-};
+});
 
 const DRAFT = "draft";
 
@@ -794,17 +800,19 @@ export class SvalMarkupChild extends JSWindowActorChild {
       return null;
     }
     if (anchor.lost) {
-      return { why: "lost", text: AWAY_LABELS.lost };
+      return { why: "lost", text: text(AWAY_LABELS.lost) };
     }
     const target = note.record?.target ?? {};
     const quote = target.selector?.find(
       s => s.type === "TextQuoteSelector"
     )?.exact;
-    const what = target["sval:label"] || (quote ? `“${clip(quote)}”` : "");
-    return {
-      why: "hidden",
-      text: what ? `Pinned to ${what}, hidden now` : AWAY_LABELS.hidden,
-    };
+    let line = text(AWAY_LABELS.hidden);
+    if (target["sval:label"]) {
+      line = text("markup-pinned-hidden", { what: target["sval:label"] });
+    } else if (quote) {
+      line = text("markup-pinned-quote-hidden", { quote: clip(quote) });
+    }
+    return { why: "hidden", text: line };
   }
 
   /**
@@ -836,7 +844,9 @@ export class SvalMarkupChild extends JSWindowActorChild {
       "data-shared": note.record?.["sval:shared"] ? "" : null,
       "data-todo": note.todo ?? null,
       "data-kind": kindOf(note),
-      "aria-label": note.todo ? "To-do" : "Comment",
+      "aria-label": text(
+        note.todo ? "markup-kind-todo" : "markup-kind-comment"
+      ),
     });
     marker.style.left = `${x}px`;
     marker.style.top = `${y}px`;
@@ -1086,8 +1096,8 @@ export class SvalMarkupChild extends JSWindowActorChild {
     const bubbles = [];
     for (const note of this.#markup) {
       const anchor = this.#anchors.get(note.id);
-      const text = note.record?.body?.value;
-      if (!text || !anchor || note.id === this.#openId || !this.#drawn(note)) {
+      const said = note.record?.body?.value;
+      if (!said || !anchor || note.id === this.#openId || !this.#drawn(note)) {
         continue;
       }
       const box = this.#boxOf(anchor);
@@ -1104,7 +1114,9 @@ export class SvalMarkupChild extends JSWindowActorChild {
           "data-id": note.id,
           "data-fading": this.#fading.has(note.id) ? "" : null,
           "data-todo": note.todo ?? null,
-          "aria-label": note.todo ? "To-do" : "Comment",
+          "aria-label": text(
+            note.todo ? "markup-kind-todo" : "markup-kind-comment"
+          ),
         },
         h(doc, "div", { class: "tail", hidden: "" }),
         h(
@@ -1114,7 +1126,7 @@ export class SvalMarkupChild extends JSWindowActorChild {
           h(doc, "span", { class: "who" }, ...authorOf(doc, note, "")),
           stamp(h(doc, "time", { class: "when" }), note.record?.created)
         ),
-        h(doc, "span", { class: "said" }, text)
+        h(doc, "span", { class: "said" }, said)
       );
       // A detached note's bubble points at its marker in the stack: the
       // offset it was dragged to is from its anchor, which is not there.
@@ -1152,7 +1164,7 @@ export class SvalMarkupChild extends JSWindowActorChild {
 
   #buildCard() {
     const doc = this.document;
-    this.#depth = new SvalDepthSlider(doc, "How much of the page");
+    this.#depth = new SvalDepthSlider(doc, text("markup-depth-label"));
     this.#depthStops = null;
     const glyph = name => h(doc, "span", { class: `glyph ${name}` });
     const option = (kind, label) =>
@@ -1171,7 +1183,11 @@ export class SvalMarkupChild extends JSWindowActorChild {
     return h(
       doc,
       "div",
-      { class: "note-card", role: "dialog", "aria-label": "Note" },
+      {
+        class: "note-card",
+        role: "dialog",
+        "aria-label": text("markup-card-label"),
+      },
       h(doc, "div", { class: "tail", hidden: "" }),
       h(
         doc,
@@ -1180,22 +1196,26 @@ export class SvalMarkupChild extends JSWindowActorChild {
         h(
           doc,
           "div",
-          { class: "segmented", role: "radiogroup", "aria-label": "Kind" },
-          option("todo", "To-do"),
-          option("comment", "Comment")
+          {
+            class: "segmented",
+            role: "radiogroup",
+            "aria-label": text("markup-kind-label"),
+          },
+          option("todo", text("markup-kind-todo")),
+          option("comment", text("markup-kind-comment"))
         ),
         h(doc, "span", { class: "author" }),
         h(doc, "button", {
           class: "circle delete",
           "data-action": "delete",
-          "aria-label": "Delete",
-          title: "Delete",
+          "aria-label": text("markup-delete"),
+          title: text("markup-delete"),
         }),
         h(doc, "button", {
           class: "circle close",
           "data-action": "close",
-          "aria-label": "Close",
-          title: "Close (Esc)",
+          "aria-label": text("markup-close"),
+          title: text("markup-close-tooltip"),
         })
       ),
       this.#depth.element,
@@ -1211,7 +1231,7 @@ export class SvalMarkupChild extends JSWindowActorChild {
         h(doc, "textarea", {
           class: "field",
           rows: 3,
-          "aria-label": "Note",
+          "aria-label": text("markup-field-label"),
         }),
         h(doc, "p", { class: "text" })
       ),
@@ -1226,9 +1246,9 @@ export class SvalMarkupChild extends JSWindowActorChild {
           {
             class: "pill save",
             "data-action": "save",
-            title: "Save (Enter)",
+            title: text("markup-save-tooltip"),
           },
-          "Save"
+          text("markup-save")
         )
       ),
       h(doc, "div", { class: "thread" }),
@@ -1239,14 +1259,14 @@ export class SvalMarkupChild extends JSWindowActorChild {
         h(doc, "input", {
           class: "reply-field",
           type: "text",
-          placeholder: "Reply",
-          "aria-label": "Reply",
+          placeholder: text("markup-reply"),
+          "aria-label": text("markup-reply"),
         }),
         h(doc, "button", {
           class: "circle send",
           "data-action": "send",
-          "aria-label": "Send reply",
-          title: "Send reply (Enter)",
+          "aria-label": text("markup-send-reply"),
+          title: text("markup-send-reply-tooltip"),
         })
       )
     );
@@ -1259,7 +1279,7 @@ export class SvalMarkupChild extends JSWindowActorChild {
     const fromLink = !draft && !!note.fromLink;
     const own = draft ? true : !!note.own && !fromLink;
     const saved = note?.record ?? null;
-    const text = saved?.body?.value ?? "";
+    const words = saved?.body?.value ?? "";
     card.dataset.own = String(own);
     card.toggleAttribute("data-shared", !!saved?.["sval:shared"]);
     card.toggleAttribute("draft", !!draft);
@@ -1287,29 +1307,32 @@ export class SvalMarkupChild extends JSWindowActorChild {
     state.hidden = !note?.todo || fromLink || (own && this.#kind !== "todo");
     const done = note?.todo === "done";
     state.setAttribute("aria-pressed", String(done));
-    state.setAttribute("aria-label", done ? "Reopen" : "Mark done");
-    state.setAttribute("title", done ? "Reopen" : "Mark done");
+    const stateLabel = text(done ? "markup-reopen" : "markup-mark-done");
+    state.setAttribute("aria-label", stateLabel);
+    state.setAttribute("title", stateLabel);
     const field = card.querySelector(".field");
     field.hidden = !own;
     field.placeholder =
-      this.#kind === "todo" ? "What needs doing?" : "Add a comment";
+      this.#kind === "todo"
+        ? text("markup-placeholder-todo")
+        : text("markup-placeholder-comment");
     if (field.dataset.for !== (note?.id ?? DRAFT)) {
       field.dataset.for = note?.id ?? DRAFT;
-      field.value = text;
+      field.value = words;
     }
     const shown = card.querySelector(".text");
     shown.hidden = own;
-    shown.textContent = text;
+    shown.textContent = words;
     stamp(card.querySelector(".when"), saved?.created);
     card.querySelector(".save").hidden = !own;
     this.#syncSave();
     card.querySelector(".thread").replaceChildren(
       ...(note?.replies ?? []).map(reply => {
         const status = reply.record?.["sval:status"];
-        const said =
-          reply.record?.body?.value ||
-          { done: "Marked done", open: "Reopened" }[status] ||
-          "";
+        const change = { done: "markup-marked-done", open: "markup-reopened" }[
+          status
+        ];
+        const said = reply.record?.body?.value || (change ? text(change) : "");
         return h(
           doc,
           "div",
@@ -1318,7 +1341,12 @@ export class SvalMarkupChild extends JSWindowActorChild {
             doc,
             "div",
             { class: "reply-head" },
-            h(doc, "span", { class: "who" }, ...authorOf(doc, reply, "You")),
+            h(
+              doc,
+              "span",
+              { class: "who" },
+              ...authorOf(doc, reply, text("markup-you"))
+            ),
             stamp(h(doc, "time", { class: "when" }), reply.record?.created),
             fromLink || reply.fromLink
               ? ""
@@ -1326,8 +1354,8 @@ export class SvalMarkupChild extends JSWindowActorChild {
                   class: "circle delete",
                   "data-action": "delete-reply",
                   "data-reply": reply.id,
-                  "aria-label": "Delete reply",
-                  title: "Delete reply",
+                  "aria-label": text("markup-delete-reply"),
+                  title: text("markup-delete-reply"),
                 })
           ),
           h(doc, "p", { class: "said" }, said)
@@ -1335,7 +1363,7 @@ export class SvalMarkupChild extends JSWindowActorChild {
       })
     );
     // A reply answers something said, so a saved note takes one.
-    card.querySelector(".foot").hidden = !text || fromLink;
+    card.querySelector(".foot").hidden = !words || fromLink;
     this.#syncSend();
   }
 
@@ -1395,11 +1423,11 @@ export class SvalMarkupChild extends JSWindowActorChild {
     }
     const note = this.#openNote;
     const save = card.querySelector(".save");
-    const text = card.querySelector(".field").value.trim();
+    const typed = card.querySelector(".field").value.trim();
     const changed =
       !note ||
-      text !== (note.record?.body?.value ?? "") ||
-      (this.#kind === "todo" && !!text) !== !!note.todo;
+      typed !== (note.record?.body?.value ?? "") ||
+      (this.#kind === "todo" && !!typed) !== !!note.todo;
     save.disabled = !changed;
   }
 
@@ -1414,11 +1442,11 @@ export class SvalMarkupChild extends JSWindowActorChild {
 
   #sendReply() {
     const field = this.#card?.querySelector(".reply-field");
-    const text = field?.value.trim();
-    if (!text || !this.#openNote) {
+    const typed = field?.value.trim();
+    if (!typed || !this.#openNote) {
       return;
     }
-    this.#send("Markup:Reply", { to: this.#openId, text });
+    this.#send("Markup:Reply", { to: this.#openId, text: typed });
     field.value = "";
     this.#syncSend();
   }
@@ -1453,8 +1481,8 @@ export class SvalMarkupChild extends JSWindowActorChild {
     if (!card) {
       return;
     }
-    const text = card.querySelector(".field").value.trim();
-    const todo = this.#kind === "todo" && !!text;
+    const typed = card.querySelector(".field").value.trim();
+    const todo = this.#kind === "todo" && !!typed;
     if (this.#openId === DRAFT && this.#draft) {
       const draft = this.#draft;
       let selector = null;
@@ -1479,7 +1507,7 @@ export class SvalMarkupChild extends JSWindowActorChild {
       await this.sendQuery("Markup:Add", {
         selector,
         label,
-        text,
+        text: typed,
         todo,
         offset,
       });
@@ -1489,8 +1517,8 @@ export class SvalMarkupChild extends JSWindowActorChild {
     if (note?.own) {
       const id = note.id;
       this.#close();
-      if (text !== (note.record?.body?.value ?? "")) {
-        await this.sendQuery("Markup:SetText", { id, text });
+      if (typed !== (note.record?.body?.value ?? "")) {
+        await this.sendQuery("Markup:SetText", { id, text: typed });
       }
       if (todo !== !!note.todo) {
         await this.sendQuery("Markup:SetTodo", { id, todo });
@@ -1791,9 +1819,13 @@ export class SvalMarkupChild extends JSWindowActorChild {
     }
     const doc = this.document;
     const when = whenOf(note.record?.created);
-    const by = note.own
-      ? "By you"
-      : `By ${note.record?.creator?.nickname ?? "someone else"}`;
+    const nickname = note.record?.creator?.nickname;
+    let by = text("markup-by-someone-else");
+    if (note.own) {
+      by = text("markup-by-you");
+    } else if (nickname != null) {
+      by = text("markup-by-name", { name: nickname });
+    }
     const tip = h(
       doc,
       "div",
@@ -1906,7 +1938,7 @@ export class SvalMarkupChild extends JSWindowActorChild {
       this.#pointing = new SvalElementPointing({
         window: this.contentWindow,
         overlay: this.#layers.pointing,
-        copy: POINTING_COPY,
+        copy: pointingCopy(),
       });
       this.#pointing.showBar(false);
     }
@@ -2230,11 +2262,11 @@ function sameRanges(a, b) {
 }
 
 /**
- * @param {string} text
- * @returns {string} `text` cut to a few words for a line on a card.
+ * @param {string} words
+ * @returns {string} `words` cut to a few for a line on a card.
  */
-function clip(text) {
-  const flat = String(text).replace(/\s+/g, " ").trim();
+function clip(words) {
+  const flat = String(words).replace(/\s+/g, " ").trim();
   return flat.length > 40 ? `${flat.slice(0, 39)}…` : flat;
 }
 
@@ -2252,12 +2284,14 @@ function saidOf(note) {
     s => s.type === "TextQuoteSelector"
   )?.exact;
   if (quote) {
-    return `“${quote}”`;
+    return text("markup-quote", { quote });
   }
   if (record.target?.["sval:label"]) {
     return record.target["sval:label"];
   }
-  return record.target?.selector ? "Part of the page" : "Note on the page";
+  return record.target?.selector
+    ? text("markup-part-of-page")
+    : text("markup-note-on-page");
 }
 
 /**

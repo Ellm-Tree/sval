@@ -17,10 +17,14 @@
 
 {
   const ui = window.SvalSettingsUI;
-  const { counted, prefSetting } = window.SvalSettingsHelpers;
+  const { prefSetting } = window.SvalSettingsHelpers;
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     BLOCKING_TOPIC: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
@@ -34,30 +38,23 @@
       "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
   });
 
-  /**
-   * What trusting a list allows, said wherever trust is granted: by the Trust
-   * this list switch and by allowing a trusted list that arrived by sync.
-   */
-  const TRUST_WARNING =
-    "Its publisher could then set cookies, click buttons, and rewrite responses on any site.";
-
   /** Each blocking level's name and what it does (protections spec §1.3). */
   const BLOCKING_LEVELS = {
     off: {
-      label: "No Blocking",
-      desc: "Sval's ad and tracker blocking is off.",
+      label: text("settings-blocking-level-off"),
+      desc: text("settings-blocking-level-off-description"),
     },
     balanced: {
-      label: "Balanced Blocking",
-      desc: "Blocks ads and trackers, and rarely breaks a site.",
+      label: text("settings-blocking-level-balanced"),
+      desc: text("settings-blocking-level-balanced-description"),
     },
     strict: {
-      label: "Strict Blocking",
-      desc: "Blocks more, such as social media buttons and scam sites. Some sites may break.",
+      label: text("settings-blocking-level-strict"),
+      desc: text("settings-blocking-level-strict-description"),
     },
     custom: {
-      label: "Custom",
-      desc: "You choose which lists of ads and trackers Sval blocks, and can add your own.",
+      label: text("settings-blocking-level-custom"),
+      desc: text("settings-blocking-level-custom-description"),
     },
   };
 
@@ -107,7 +104,7 @@
             setting.onChange();
             SvalBlockingSettings._askTrustList(
               lazy.MY_FILTERS_LIST,
-              "My filters"
+              text("settings-blocking-my-filters")
             );
             return;
           }
@@ -126,11 +123,9 @@
           headingLevel: 2,
           icon: "ads",
           controlAttrs: {
-            label: "Ad and tracker blocking",
-            description:
-              "Sval blocks ads and the trackers that follow you from site to site. Changes apply the next time a page loads.",
-            searchkeywords:
-              "ads adblock trackers filter lists ublock allowed domains",
+            label: text("settings-blocking-label"),
+            description: text("settings-blocking-description"),
+            searchkeywords: text("settings-blocking-keywords"),
           },
           items: [
             part("svalBlockingLevel"),
@@ -142,7 +137,7 @@
               advanced: true,
               controlAttrs: {
                 id: "sval-my-filters-trusted",
-                label: "Let My filters use trusted scriptlets",
+                label: text("settings-blocking-my-filters-trusted"),
               },
             },
             {
@@ -150,7 +145,7 @@
               advanced: true,
               controlAttrs: {
                 id: "sval-page-rules",
-                label: "Hide page elements and apply site fixes from the lists",
+                label: text("settings-blocking-page-rules"),
               },
             },
             {
@@ -158,8 +153,7 @@
               advanced: true,
               controlAttrs: {
                 id: "sval-trusted-scriptlets",
-                label:
-                  "Use trusted scriptlets from uBlock Origin's lists and the lists you trust",
+                label: text("settings-blocking-trusted-scriptlets"),
               },
             },
           ],
@@ -272,17 +266,19 @@
      *
      * @param {?string} from The curated level left, or null when the level
      *   was Custom already.
-     * @param {string} [more] What else happened, after it.
+     * @param {string} [host] The host of the address of a list the change
+     *   added.
      */
-    _blockingSwitched(from, more = "") {
+    _blockingSwitched(from, host = "") {
       const view = this._blockingView;
       if (from) {
-        const label = BLOCKING_LEVELS[from].label;
-        view.msg =
-          `Now Custom, starting from ${label}'s lists. ${more}`.trimEnd();
+        const level = BLOCKING_LEVELS[from].label;
+        view.msg = host
+          ? text("settings-blocking-now-custom-added", { level, host })
+          : text("settings-blocking-now-custom", { level });
         view.undo = { level: from };
       } else {
-        view.msg = more;
+        view.msg = host ? text("settings-blocking-list-added", { host }) : "";
         view.undo = null;
       }
     },
@@ -305,7 +301,7 @@
         lazy.SvalLog.warn(
           `a blocking change failed: ${lazy.SvalLog.errorName(err)}`
         );
-        this._blockingView.msg = "Couldn't change blocking.";
+        this._blockingView.msg = text("settings-blocking-change-failed");
         this._blockingView.undo = null;
       }
       this._describeBlocking(next, take);
@@ -352,18 +348,15 @@
       const bb = lazy.SvalBlocking;
       const label = BLOCKING_LEVELS[level].label;
       const added = bb.catalog().filter(list => list.user).length;
-      let body = `${label}'s lists replace your custom set.`;
-      if (added === 1) {
-        body += " The list you added is removed.";
-      } else if (added) {
-        body += ` The ${added} lists you added are removed.`;
-      }
       const opener = document.activeElement?.dataset?.svalKey ?? null;
       this._blockingView.confirm = level;
       const { answer } = this._ask({
-        title: `Switch to ${label}?`,
-        body,
-        ok: `Use ${label}`,
+        title: text("settings-blocking-leave-custom-title", { level: label }),
+        body: text("settings-blocking-leave-custom-body", {
+          level: label,
+          added,
+        }),
+        ok: text("settings-blocking-leave-custom-ok", { level: label }),
         state: "leave-custom",
       });
       const { ok } = await answer;
@@ -372,7 +365,9 @@
         this._describeBlocking(opener);
         return;
       }
-      this._blockingView.msg = `Switched to ${label}.`;
+      this._blockingView.msg = text("settings-blocking-switched", {
+        level: label,
+      });
       this._blockingView.undo = null;
       await this._blockingChange(() => bb.setLevel(level), opener);
     },
@@ -394,9 +389,11 @@
       let shown = mine ? bb.myFilters : null;
       const { answer } = this._ask(
         {
-          title: `Trust ${name}?`,
-          body: TRUST_WARNING,
-          ok: mine ? "Trust filters" : "Trust list",
+          title: text("settings-blocking-trust-title", { name }),
+          body: text("settings-blocking-trust-warning"),
+          ok: mine
+            ? text("settings-blocking-trust-ok-filters")
+            : text("settings-blocking-trust-ok-list"),
           state: "trust",
         },
         dialog => {
@@ -405,8 +402,9 @@
           }
           shown = bb.myFilters;
           dialog.dataset.state = "trust-changed";
-          dialog.querySelector('[slot="body"]').textContent =
-            `My filters changed on another device while you were asked. ${TRUST_WARNING}`;
+          dialog.querySelector('[slot="body"]').textContent = text(
+            "settings-blocking-trust-changed"
+          );
           return true;
         }
       );
@@ -436,10 +434,10 @@
     async _askAllowList(id, name) {
       const opener = document.activeElement?.dataset?.svalKey ?? null;
       const { answer } = this._ask({
-        title: `Allow and trust ${name}?`,
-        body: `It's trusted on another device. ${TRUST_WARNING} If you allow it untrusted, it loses its trust on every device.`,
-        ok: "Allow and trust",
-        extra: "Allow untrusted",
+        title: text("settings-blocking-allow-title", { name }),
+        body: text("settings-blocking-allow-body"),
+        ok: text("settings-blocking-allow-ok"),
+        extra: text("settings-blocking-allow-untrusted"),
         state: "allow",
       });
       const { ok, extra } = await answer;
@@ -485,7 +483,7 @@
           document,
           "sval-button",
           { size: "small", dataset: { svalKey: "add-list" } },
-          "Add list"
+          text("settings-blocking-lists-add")
         );
         add.disabled = !!view.adding;
         add.addEventListener("click", () => {
@@ -498,7 +496,12 @@
             document,
             "div",
             { className: "sval-blocking-head" },
-            htmlElement(document, "h3", {}, "Filter lists"),
+            htmlElement(
+              document,
+              "h3",
+              {},
+              text("settings-blocking-lists-heading")
+            ),
             add
           )
         );
@@ -508,8 +511,8 @@
         if (!shown.length) {
           body.append(
             ui._emptyState(
-              "No lists yet",
-              "Nothing is blocked until you add a list by its address."
+              text("settings-blocking-lists-empty-title"),
+              text("settings-blocking-lists-empty-body")
             )
           );
         }
@@ -518,7 +521,7 @@
           className: "sval-blocking-lists",
         });
         let list = null;
-        const labels = new Map(bb.CATEGORIES.map(c => [c.id, c.label]));
+        const labels = new Map(bb.CATEGORIES.map(c => [c.id, text(c.label)]));
         for (const entry of shown) {
           if (entry.category !== list?.dataset.category) {
             const id = `sval-blocking-category-${entry.category}`;
@@ -532,7 +535,8 @@
                 document,
                 "h4",
                 { className: "sval-eyebrow sval-blocking-category", id },
-                labels.get(entry.category) ?? "Other"
+                labels.get(entry.category) ??
+                  text("settings-blocking-category-other")
               ),
               list
             );
@@ -579,7 +583,9 @@
     _blockingRow(entry, custom, on) {
       const bb = lazy.SvalBlocking;
       const status = bb.listStatus(entry.id);
-      const name = status?.title || entry.title;
+      // A list added on another device has no title until it is downloaded
+      // here, so its address names it.
+      const name = status?.title || entry.title || entry.url;
       const head = htmlElement(
         document,
         "span",
@@ -597,7 +603,7 @@
             document,
             "span",
             { className: "sval-agent-new" },
-            "Added by you"
+            text("settings-blocking-list-added-by-you")
           )
         );
       }
@@ -621,12 +627,11 @@
       // Only a list in use is downloaded, so only its trouble is news.
       let trouble = "";
       if (on && status?.state === "stale") {
-        trouble = `Couldn't load this list today. Sval is using the copy from ${counted(
-          status.ageDays ?? 0,
-          "day"
-        )} ago.`;
+        trouble = text("settings-blocking-list-stale", {
+          days: status.ageDays ?? 0,
+        });
       } else if (on && status?.state === "never") {
-        trouble = "Couldn't load this list. Nothing from it is blocked yet.";
+        trouble = text("settings-blocking-list-never-loaded");
       }
       const troubleId = `sval-blocking-trouble-${entry.id}`;
       if (trouble) {
@@ -651,7 +656,7 @@
             size: "small",
             dataset: { svalKey: `allow-list:${entry.id}` },
           },
-          "Allow on this device"
+          text("settings-blocking-list-allow")
         );
         allow.addEventListener("click", () => {
           if (entry.trusted || entry.trustedElsewhere) {
@@ -668,7 +673,8 @@
             document,
             "span",
             { className: "sval-note" },
-            "You added this list on another device. Sval downloads it here once you allow it. ",
+            text("settings-blocking-list-unconfirmed"),
+            " ",
             allow
           )
         );
@@ -682,7 +688,7 @@
             document,
             "span",
             { className: "sval-note", dataset: { note: "trusted-elsewhere" } },
-            "You trusted this list on another device. Trust it here too to let it run trusted scriptlets on this device."
+            text("settings-blocking-list-trusted-elsewhere")
           )
         );
       }
@@ -692,7 +698,9 @@
         const trust = htmlElement(document, "sval-switch", {
           checked: !!entry.trusted,
           dataset: { svalTrust: entry.id, svalKey: `trust:${entry.id}` },
-          attrs: { "aria-label": `Trust this list: ${name}` },
+          attrs: {
+            "aria-label": text("settings-blocking-list-trust-named", { name }),
+          },
         });
         trust.addEventListener("change", () => {
           if (trust.checked) {
@@ -711,7 +719,7 @@
               document,
               "span",
               { className: "sval-note" },
-              "Trust this list"
+              text("settings-blocking-list-trust")
             ),
             trust
           )
@@ -747,15 +755,21 @@
         words
       );
       if (custom && entry.user) {
-        const remove = ui._iconButton("close", `Remove ${name}`, {
-          className: "sval-agent-remove",
-          dataset: { svalKey: `remove-list:${entry.id}` },
-        });
+        const remove = ui._iconButton(
+          "close",
+          text("settings-blocking-list-remove", { name }),
+          {
+            className: "sval-agent-remove",
+            dataset: { svalKey: `remove-list:${entry.id}` },
+          }
+        );
         remove.addEventListener("click", () =>
           this._blockingChange(
             async () => {
               await bb.removeList(entry.id);
-              this._blockingView.msg = `${name} removed.`;
+              this._blockingView.msg = text("settings-blocking-list-removed", {
+                name,
+              });
               this._blockingView.undo = {
                 url: entry.url,
                 category: entry.category,
@@ -781,70 +795,80 @@
       const adding = this._blockingView.adding;
       const category = htmlElement(document, "sval-select", {
         dataset: { svalKey: "adding-list-category" },
-        attrs: { "aria-label": "What the list blocks" },
+        attrs: { "aria-label": text("settings-blocking-add-list-category") },
       });
-      category.options = bb.CATEGORIES.map(({ id, label }) => [id, label]);
+      category.options = bb.CATEGORIES.map(({ id, label }) => [
+        id,
+        text(label),
+      ]);
       category.value = adding.category;
       const close = () => {
         this._blockingView.adding = null;
         this._describeBlocking("add-list");
       };
       const read = value => {
-        const text = value.trim();
-        if (!text) {
-          return { can: false, words: "Paste the address of a filter list." };
+        const typed = value.trim();
+        if (!typed) {
+          return {
+            can: false,
+            words: text("settings-blocking-add-list-empty"),
+          };
         }
         let url = null;
         try {
-          url = new URL(text);
+          url = new URL(typed);
         } catch {}
         // What keeps a typed address from being added shows on the field.
         if (url?.protocol !== "https:" || !url.hostname) {
           return {
             can: false,
-            error: "Enter a list address starting with https://.",
+            error: text("settings-blocking-add-list-not-https"),
           };
         }
         if (catalog.some(list => list.url === url.href)) {
           return {
             can: false,
-            error: "Sval already knows this list. Switch the list on below.",
+            error: text("settings-blocking-add-list-known"),
           };
         }
-        const label = bb.CATEGORIES.find(
+        const chosen = bb.CATEGORIES.find(
           c => c.id === this._blockingView.adding.category
-        )?.label;
+        );
         return {
           can: true,
-          words: `Sval fetches the list from this address, names it from its title, and keeps it updated. It goes under ${label}.`,
+          words: text("settings-blocking-add-list-preview", {
+            category: text(chosen.label),
+          }),
         };
       };
       const row = ui._addRow({
         id: "sval-blocking-add-input",
         key: "adding-list",
-        label: "List address",
-        name: "Add a filter list",
+        label: text("settings-blocking-add-list-label"),
+        name: text("settings-blocking-add-list-name"),
         placeholder: "https://example.org/list.txt",
         text: adding.text,
         inputs: [category],
         read,
-        onInput: text => {
-          this._blockingView.adding = { ...this._blockingView.adding, text };
+        onInput: typed => {
+          this._blockingView.adding = {
+            ...this._blockingView.adding,
+            text: typed,
+          };
         },
-        onAdd: async text => {
+        onAdd: async typed => {
           const chosen = this._blockingView.adding.category;
           this._blockingView.adding = null;
           await this._blockingChange(async () => {
             try {
-              const { switchedFrom } = await bb.addList(text, chosen);
-              const host = new URL(text).hostname;
-              this._blockingSwitched(switchedFrom, `Added ${host}.`);
+              const { switchedFrom } = await bb.addList(typed, chosen);
+              this._blockingSwitched(switchedFrom, new URL(typed).hostname);
             } catch (err) {
-              this._blockingView.adding = { text, category: chosen };
+              this._blockingView.adding = { text: typed, category: chosen };
               this._blockingView.msg =
                 err?.message === "not-https"
-                  ? "Enter a list address starting with https://."
-                  : "That address isn't a list Sval can add.";
+                  ? text("settings-blocking-add-list-not-https")
+                  : text("settings-blocking-add-list-failed");
               this._blockingView.undo = null;
             }
           }, ["adding-list", "blocking-undo", "add-list"]);
@@ -880,17 +904,15 @@
       els.myFiltersNote.dataset.changedElsewhere = String(
         bb.myFiltersChangedElsewhere
       );
+      // One message for each pairing of the level being off and the rules
+      // having changed on another device.
       ui._setText(
         els.myFiltersNote,
-        `${
-          level === "off"
-            ? "Blocking is off, so My filters have no effect now. "
-            : ""
-        }Write your own rules here, one per line, in uBlock Origin's syntax. Sval uses them with the lists.${
-          bb.myFiltersChangedElsewhere
-            ? " They changed on another device, so trust them here again to let them run trusted scriptlets."
-            : ""
-        }`
+        text(
+          `settings-blocking-my-filters-note${level === "off" ? "-off" : ""}${
+            bb.myFiltersChangedElsewhere ? "-changed" : ""
+          }`
+        )
       );
       els.myFiltersSave.disabled = els.myFiltersText.value === stored;
     },
@@ -898,24 +920,24 @@
     /** Saves the box's rules, which rebuilds the engine with them. */
     async saveMyFilters() {
       const els = this._els;
-      const text = els.myFiltersText.value;
+      const rules = els.myFiltersText.value;
       try {
-        lazy.SvalBlocking.setMyFilters(text);
+        lazy.SvalBlocking.setMyFilters(rules);
       } catch (err) {
         const tooLarge = err?.message === "too-large";
         els.myFiltersStatus.dataset.state = tooLarge ? "too-large" : "not-text";
         ui._say(
           els.myFiltersStatus,
           tooLarge
-            ? "These filters are too long to save."
-            : "Filters can only hold plain text."
+            ? text("settings-blocking-my-filters-too-long")
+            : text("settings-blocking-my-filters-not-text")
         );
         return;
       }
       this._blockingView.mfShown = null;
       this._describeBlocking();
       els.myFiltersStatus.dataset.state = "saved";
-      ui._say(els.myFiltersStatus, "Saved.");
+      ui._say(els.myFiltersStatus, text("settings-blocking-my-filters-saved"));
     },
 
     /**
@@ -935,7 +957,7 @@
         document,
         "sval-button",
         { size: "small", dataset: { svalKey: "add-domain" } },
-        "Add domain"
+        text("settings-blocking-allowed-add")
       );
       add.disabled = !!view.alAdding;
       add.addEventListener("click", () => {
@@ -950,18 +972,23 @@
           document,
           "div",
           { className: "sval-blocking-head" },
-          htmlElement(document, "h3", {}, "Allowed domains"),
+          htmlElement(
+            document,
+            "h3",
+            {},
+            text("settings-blocking-allowed-heading")
+          ),
           add
         ),
         htmlElement(
           document,
           "p",
           { className: "sval-note" },
-          `${
+          text(
             level === "off"
-              ? "Blocking is off, so allowed domains have no effect now. "
-              : ""
-          }Sval lets through everything from the domains on this list, whichever site you're on. To turn blocking off for one site, go to Settings › Sites and open the site.`
+              ? "settings-blocking-allowed-note-off"
+              : "settings-blocking-allowed-note"
+          )
         )
       );
       if (view.alAdding) {
@@ -970,8 +997,8 @@
       if (!domains.length && !view.alAdding) {
         body.append(
           ui._emptyState(
-            "No allowed domains yet",
-            "Add a domain when blocking breaks something a site needs."
+            text("settings-blocking-allowed-empty-title"),
+            text("settings-blocking-allowed-empty-body")
           )
         );
       }
@@ -984,15 +1011,21 @@
       const list = htmlElement(document, "sval-list", {
         className: "sval-blocking-list",
         id: "sval-allowed-list",
-        attrs: { "aria-label": "Allowed domains" },
+        attrs: { "aria-label": text("settings-blocking-allowed-heading") },
       });
       for (const domain of order) {
-        const remove = ui._iconButton("close", `Remove ${domain}`, {
-          className: "sval-agent-remove",
-          dataset: { svalKey: `remove-domain:${domain}` },
-        });
+        const remove = ui._iconButton(
+          "close",
+          text("settings-blocking-allowed-remove", { domain }),
+          {
+            className: "sval-agent-remove",
+            dataset: { svalKey: `remove-domain:${domain}` },
+          }
+        );
         remove.addEventListener("click", async () => {
-          this._blockingView.alMsg = `${domain} removed. Lists can block it again.`;
+          this._blockingView.alMsg = text("settings-blocking-allowed-removed", {
+            domain,
+          });
           this._blockingView.alUndo = domain;
           this._blockingView.alRecent = this._blockingView.alRecent.filter(
             d => d !== domain
@@ -1018,7 +1051,7 @@
                 document,
                 "span",
                 { className: "sval-agent-new" },
-                "Just added"
+                text("settings-blocking-allowed-just-added")
               )
             : null
         );
@@ -1071,28 +1104,31 @@
       const row = ui._addRow({
         id: "sval-allowed-add-input",
         key: "adding-domain",
-        label: "Domain",
-        name: "Add an allowed domain",
+        label: text("settings-blocking-allowed-add-label"),
+        name: text("settings-blocking-allowed-add-name"),
         placeholder: "cdn.example.com",
         text: this._blockingView.alAdding.text,
         read: value =>
           value.trim()
             ? {
                 can: true,
-                words:
-                  "Sval never blocks requests to this domain or any address under the domain.",
+                words: text("settings-blocking-allowed-add-preview"),
               }
-            : { can: false, words: "Type a domain, or paste an address." },
-        onInput: text => {
-          this._blockingView.alAdding = { text };
+            : {
+                can: false,
+                words: text("settings-blocking-allowed-add-empty"),
+              },
+        onInput: typed => {
+          this._blockingView.alAdding = { text: typed };
         },
-        onAdd: async text => {
+        onAdd: async typed => {
           let domain;
           try {
-            domain = await bb.addAllowedDomain(text);
+            domain = await bb.addAllowedDomain(typed);
           } catch {
-            row.querySelector(".sval-add-input").error =
-              "Enter a domain like cdn.example.com.";
+            row.querySelector(".sval-add-input").error = text(
+              "settings-blocking-allowed-add-invalid"
+            );
             row.querySelector("#sval-allowed-add-input-preview").textContent =
               "";
             return;
@@ -1100,8 +1136,8 @@
           const view = this._blockingView;
           view.alAdding = null;
           view.alMsg = domains.includes(domain)
-            ? `${domain} is already allowed.`
-            : `Allowed ${domain}.`;
+            ? text("settings-blocking-allowed-already", { domain })
+            : text("settings-blocking-allowed-added", { domain });
           view.alUndo = null;
           view.alRecent = [domain, ...view.alRecent.filter(d => d !== domain)];
           this._describeBlocking("add-domain");

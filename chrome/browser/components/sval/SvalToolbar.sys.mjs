@@ -71,7 +71,7 @@ import {
 import {
   CLEAN_ADDRESS_BUTTON_ID,
   MARKUP_BUTTON_ID,
-  CLEAN_ADDRESS_NAME,
+  cleanAddressName,
   JAVASCRIPT_BUTTON_ID,
   KIND_NAMES,
   LIVE_ID,
@@ -775,7 +775,7 @@ const BUILDERS = {
   [CLEAN_ADDRESS_BUTTON_ID]: doc =>
     button(doc, {
       id: CLEAN_ADDRESS_BUTTON_ID,
-      label: CLEAN_ADDRESS_NAME,
+      label: cleanAddressName(),
       command: () => lazy.copyCleanAddress(doc.defaultView),
     }),
   [SITE_MENU_BUTTON_ID]: doc =>

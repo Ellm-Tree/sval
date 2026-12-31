@@ -154,8 +154,13 @@ export const SNIP_BUTTON_ID = "sval-snip-button";
 export const JAVASCRIPT_BUTTON_ID = "sval-javascript-button";
 export const CLEAN_ADDRESS_BUTTON_ID = "sval-clean-address-button";
 export const MARKUP_BUTTON_ID = "sval-markup-button";
-/** The clean address button's name, as its tooltip and the menu's row say it. */
-export const CLEAN_ADDRESS_NAME = "Copy Clean Address";
+/**
+ * @returns {string} The clean address button's name, as its tooltip and the
+ *   menu's row say it.
+ */
+export function cleanAddressName() {
+  return text("site-controls-clean-address-name");
+}
 
 /**
  * Which buttons sit in the site controls: a JSON array of "javascript",

@@ -28,6 +28,9 @@ import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/extensions.ftl");
 
 const CHOICE_PREF = "browser.sval.passwordManager";
 const INSTALL_FAILED_PREF = "browser.sval.passwordManager.installFailed";
@@ -57,23 +60,27 @@ const MANAGERS = Object.freeze([
     name: "1Password",
     slug: "1password-x-password-manager",
     id: "{d634138d-c276-4fc8-924b-40a0ea21d284}",
-    importSteps:
-      "in the app, File › Import (on Windows and Linux, ⋯ › Import), then choose the browser the file came from",
+    get importSteps() {
+      return text("extensions-password-manager-import-1password");
+    },
   },
   {
     key: "bitwarden",
     name: "Bitwarden",
     slug: "bitwarden-password-manager",
     id: "{446900e4-71c2-419f-a6a7-df9c091e268b}",
-    importSteps:
-      "in the web vault, Tools › Import, then choose the browser the file came from as the format",
+    get importSteps() {
+      return text("extensions-password-manager-import-bitwarden");
+    },
   },
   {
     key: "dashlane",
     name: "Dashlane",
     slug: "dashlane",
     id: "jetpack-extension@dashlane.com",
-    importSteps: "in the Dashlane web app, Import data",
+    get importSteps() {
+      return text("extensions-password-manager-import-dashlane");
+    },
   },
   {
     key: "icloud",
@@ -81,38 +88,45 @@ const MANAGERS = Object.freeze([
     slug: "icloud-passwords",
     id: "password-manager-firefox-extension@apple.com",
     platforms: ["macosx", "win"],
-    importSteps: "in the Passwords app, File › Import Passwords from File…",
+    get importSteps() {
+      return text("extensions-password-manager-import-icloud");
+    },
   },
   {
     key: "keepassxc",
     name: "KeePassXC",
     slug: "keepassxc-browser",
     id: "keepassxc-browser@keepassxc.org",
-    importSteps: "Database › Import… › CSV, then check the columns",
+    get importSteps() {
+      return text("extensions-password-manager-import-keepassxc");
+    },
   },
   {
     key: "lastpass",
     name: "LastPass",
     slug: "lastpass-password-manager",
     id: "support@lastpass.com",
-    importSteps:
-      "in the web vault, Advanced options › Import, then choose the browser the file came from",
+    get importSteps() {
+      return text("extensions-password-manager-import-lastpass");
+    },
   },
   {
     key: "nordpass",
     name: "NordPass",
     slug: "nordpass-password-management",
     id: "nordpassStandalone@nordsecurity.com",
-    importSteps:
-      "Settings › Import items, then choose the browser the file came from",
+    get importSteps() {
+      return text("extensions-password-manager-import-nordpass");
+    },
   },
   {
     key: "protonpass",
     name: "Proton Pass",
     slug: "proton-pass",
     id: "78272b6fa58f4a1abaac99321d503a20@proton.me",
-    importSteps:
-      "in the extension, Settings › Import, then choose the browser the file came from",
+    get importSteps() {
+      return text("extensions-password-manager-import-protonpass");
+    },
   },
 ]);
 
@@ -152,9 +166,9 @@ function contextFrom({ addons = SvalAddons, prefs = Services.prefs }) {
  * @returns {string}
  */
 export function installFailureText(name, offline) {
-  return `${name} couldn't be installed: ${
-    offline ? "you're offline" : "the download failed"
-  }.`;
+  return offline
+    ? text("extensions-password-manager-install-failed-offline", { name })
+    : text("extensions-password-manager-install-failed-download", { name });
 }
 
 /**
@@ -169,7 +183,7 @@ function noticeFailed(manager) {
     installFailureText(manager.name, Services.io.offline),
     [
       {
-        label: "Try Again",
+        label: text("extensions-password-manager-try-again"),
         run: () =>
           SvalPasswordManager.reconcile().catch(err => {
             SvalLog.warn(

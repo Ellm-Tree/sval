@@ -41,7 +41,10 @@ loader.lazyGetter(this, "MenuList", function () {
   );
 });
 
-const ALL_EXTENSIONS = "All extensions";
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/settings.ftl");
 
 /**
  * An extension Sval cannot name, such as one uninstalled since it logged,
@@ -50,7 +53,10 @@ const ALL_EXTENSIONS = "All extensions";
  * @param {{key: string, name: string|null}} origin
  */
 function nameOf(origin) {
-  return origin.name ?? `Extension ${origin.key.slice(0, 8)}`;
+  return (
+    origin.name ??
+    text("settings-console-unnamed-extension", { id: origin.key.slice(0, 8) })
+  );
 }
 
 /**
@@ -95,10 +101,10 @@ function ExtensionMenu(props) {
       menuId: "sval-console-extension-menu",
       toolboxDoc: toolbox ? toolbox.doc : doc,
       className: "devtools-button devtools-dropdown-button",
-      title: "Show messages from one extension",
+      title: text("settings-console-one-extension-tooltip"),
       label: selectedKey
         ? nameOf(extensionOrigin(selectedKey))
-        : ALL_EXTENSIONS,
+        : text("settings-console-all-extensions"),
     },
     () =>
       MenuList(
@@ -108,7 +114,7 @@ function ExtensionMenu(props) {
             key: "all",
             role: "menuitemradio",
             checked: !selectedKey,
-            label: ALL_EXTENSIONS,
+            label: text("settings-console-all-extensions"),
             onClick: () => selectExtension(props, ""),
           }),
         ].concat(
@@ -143,16 +149,16 @@ function OriginFilters(props) {
     FilterButton({
       key: FILTERS.PAGE,
       active: filter[FILTERS.PAGE],
-      label: getLabel("Page", FILTERS.PAGE),
-      title: "Messages from the page's own scripts",
+      label: getLabel(text("settings-console-page"), FILTERS.PAGE),
+      title: text("settings-console-page-tooltip"),
       filterKey: FILTERS.PAGE,
       dispatch,
     }),
     FilterButton({
       key: FILTERS.EXTENSIONS,
       active: filter[FILTERS.EXTENSIONS],
-      label: getLabel("Extensions", FILTERS.EXTENSIONS),
-      title: "Messages from extensions",
+      label: getLabel(text("settings-console-extensions"), FILTERS.EXTENSIONS),
+      title: text("settings-console-extensions-tooltip"),
       filterKey: FILTERS.EXTENSIONS,
       dispatch,
     }),
@@ -160,8 +166,8 @@ function OriginFilters(props) {
     FilterButton({
       key: FILTERS.SVAL,
       active: filter[FILTERS.SVAL],
-      label: getLabel("Sval", FILTERS.SVAL),
-      title: "Messages from Sval itself",
+      label: getLabel(text("settings-console-sval"), FILTERS.SVAL),
+      title: text("settings-console-sval-tooltip"),
       filterKey: FILTERS.SVAL,
       dispatch,
     }),

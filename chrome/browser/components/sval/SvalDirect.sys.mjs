@@ -39,6 +39,9 @@ import {
   helperPath,
   readFrame,
 } from "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/settings-sync.ftl");
 
 const lazy = {};
 
@@ -930,14 +933,20 @@ export class SvalDirectSync {
   #showOffer() {
     lazy.showNotice(
       OFFER_NOTICE,
-      "Your Workspaces can sync directly with your other devices on the same network, so changes arrive within a few seconds. The connection is secure and encrypted.",
+      text("settings-sync-direct-offer-body"),
       [
-        { label: "Turn on", run: () => SvalDirect.answer(true) },
-        { label: "Not now", run: () => SvalDirect.answer(false) },
+        {
+          label: text("settings-sync-direct-offer-turn-on"),
+          run: () => SvalDirect.answer(true),
+        },
+        {
+          label: text("settings-sync-direct-offer-not-now"),
+          run: () => SvalDirect.answer(false),
+        },
       ],
       {
         place: "toolbar",
-        title: "Sync faster with Crosslink Sync",
+        title: text("settings-sync-direct-offer-title"),
         icon: "crosslink",
       }
     );

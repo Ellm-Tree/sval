@@ -20,6 +20,10 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings-sync.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     DEVICE_NAME_PREF:
@@ -202,7 +206,7 @@
           maxlength: "64",
           spellcheck: "false",
           autocomplete: "off",
-          "aria-label": "This device's name",
+          "aria-label": text("settings-sync-device-name-label"),
           "aria-describedby": "sval-device-this",
         },
       });
@@ -224,7 +228,7 @@
           document,
           "span",
           { className: "sval-note", id: "sval-device-this", slot: "end" },
-          "This device"
+          text("settings-sync-device-this")
         )
       );
     },
@@ -238,7 +242,7 @@
       const others = lazy.SvalDeviceNames.otherDevices().map(device => ({
         name: device.name,
         state: lazy.SvalDirect.isConnected(device.id)
-          ? "Connected directly"
+          ? text("settings-sync-device-connected")
           : "",
       }));
       // This device's row stays as it is, with what is being typed in it.
@@ -272,7 +276,7 @@
       }
       ui._setText(
         deviceEmpty,
-        others.length ? "" : "No other device is syncing with this device yet."
+        others.length ? "" : text("settings-sync-devices-none")
       );
     },
 
@@ -303,9 +307,8 @@
           headingLevel: 2,
           icon: "crosslink",
           controlAttrs: {
-            label: "Crosslink Sync",
-            description:
-              "Your Workspaces can sync directly with your other devices, so changes arrive within a few seconds on the same network or a private network like Tailscale. Sval keeps syncing through the sync folder too.",
+            label: text("settings-sync-crosslink-heading"),
+            description: text("settings-sync-crosslink-description"),
             searchkeywords:
               "crosslink direct sync network wi-fi tailscale scroll reading place",
           },
@@ -313,16 +316,17 @@
             {
               id: DIRECT_SETTING,
               controlAttrs: {
-                label: "Turn on Crosslink Sync",
-                description: "Each device needs Crosslink Sync turned on.",
+                label: text("settings-sync-crosslink-switch"),
+                description: text("settings-sync-crosslink-switch-description"),
               },
               items: [
                 {
                   id: PLACES_SETTING,
                   controlAttrs: {
-                    label: "Pick up where you left off",
-                    description:
-                      "When you go to a tab you kept reading on another device, the page scrolls to where you left off.",
+                    label: text("settings-sync-places-switch"),
+                    description: text(
+                      "settings-sync-places-switch-description"
+                    ),
                   },
                 },
               ],
@@ -333,9 +337,8 @@
           headingLevel: 2,
           icon: "device",
           controlAttrs: {
-            label: "Your devices",
-            description:
-              "These devices are syncing your Workspaces. Your other devices show the name you type for this device.",
+            label: text("settings-sync-devices-heading"),
+            description: text("settings-sync-devices-description"),
             searchkeywords: "device name other devices add a device code",
           },
           items: [

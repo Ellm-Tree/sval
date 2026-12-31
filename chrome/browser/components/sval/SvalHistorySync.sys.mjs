@@ -12,6 +12,7 @@ import {
 } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { SvalSerialQueue } from "moz-src:///browser/components/sval/SvalSerialQueue.sys.mjs";
 import { SvalTitleHold } from "moz-src:///browser/components/sval/SvalTitleHold.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   sameTrail,
   trailOfNode,
@@ -20,6 +21,8 @@ import {
   SvalEngine,
   SvalProcessInstance,
 } from "moz-src:///browser/components/sval/SvalEngine.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -222,8 +225,7 @@ function addForgetNote(doc) {
       }
       const note = doc.createElementNS("http://www.w3.org/1999/xhtml", "p");
       note.id = FORGET_NOTE_ID;
-      note.textContent =
-        "Some of this site's history can stay on your other devices.";
+      note.textContent = text("history-forget-note");
       exceptions.after(note);
     },
     { once: true }

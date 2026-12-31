@@ -24,10 +24,13 @@
 "use strict";
 
 {
-  const { counted } = window.SvalSettingsHelpers;
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/agents.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     brandURL: "moz-src:///browser/components/sval/SvalAgentBrands.sys.mjs",
@@ -71,22 +74,20 @@
   const APP_MARKS = ["claudecode", "cursor", "codex"];
 
   /** The warnings spec §4 puts beside the entries that widen access. */
-  const TAG_WARNING =
-    "Any device with this tag can connect, including devices added later.";
-  const USER_WARNING =
-    "This person's devices get the same access as your devices.";
+  const TAG_WARNING = text("agents-tailnet-tag-warning");
+  const USER_WARNING = text("agents-tailnet-user-warning");
 
   /** What agents can do on every site (spec §5), as the card offers it. */
   const ACCESS = [
     [
       "full",
-      "Read and act",
-      "Agents can open any site you haven't blocked, and click, type, and send forms.",
+      text("agents-tailnet-access-full"),
+      text("agents-tailnet-access-full-description"),
     ],
     [
       "read-only",
-      "Only read",
-      "Agents can open any site you haven't blocked and read the site's pages, but never click, type, or send forms.",
+      text("agents-tailnet-access-read-only"),
+      text("agents-tailnet-access-read-only-description"),
     ],
   ];
 
@@ -95,22 +96,10 @@
 
   /** What a site of its own answers beside its level, each Allow or Deny. */
   const SITE_ANSWERS = [
-    ["downloads", "Downloads"],
-    ["uploads", "Uploads"],
-    ["devtools", "Developer tools"],
+    ["downloads", text("agents-tailnet-dialog-downloads")],
+    ["uploads", text("agents-tailnet-dialog-uploads")],
+    ["devtools", text("agents-tailnet-dialog-devtools")],
   ];
-
-  /**
-   * @param {string[]} items
-   * @returns {string} The items as a sentence lists them, with the Oxford
-   *   comma.
-   */
-  function listOf(items) {
-    if (items.length < 3) {
-      return items.join(" and ");
-    }
-    return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
-  }
 
   /**
    * @param {string} level What the card calls the site's access.
@@ -121,13 +110,19 @@
    */
   function siteSummary(level, entry) {
     const allowed = [
-      entry.downloads && "download",
-      entry.uploadsFolder && `upload files from ${entry.uploadsFolder}`,
-      entry.devtools && "use developer tools on the site",
+      entry.downloads && text("agents-tailnet-site-can-download"),
+      entry.uploadsFolder &&
+        text("agents-tailnet-site-can-upload", { folder: entry.uploadsFolder }),
+      entry.devtools && text("agents-tailnet-site-can-devtools"),
     ].filter(Boolean);
     return allowed.length
-      ? `${level}. Agents can ${listOf(allowed)}.`
-      : `${level}. No downloads, uploads, or developer tools.`;
+      ? text("agents-tailnet-site-summary", {
+          level,
+          allowed: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+            type: "conjunction",
+          }).format(allowed),
+        })
+      : text("agents-tailnet-site-summary-none", { level });
   }
 
   /**
@@ -159,25 +154,25 @@
       {
         id: "claude-code",
         label: "Claude Code",
-        note: "Run this command in a terminal.",
+        note: text("agents-tailnet-app-claude-code-note"),
         text: `claude mcp add --transport http sval ${url}`,
       },
       {
         id: "cursor",
         label: "Cursor",
-        note: "Add this to Cursor's mcp.json file.",
+        note: text("agents-tailnet-app-cursor-note"),
         text: JSON.stringify({ mcpServers: { sval: { url } } }, null, 2),
       },
       {
         id: "codex",
         label: "Codex",
-        note: "Add this to Codex's config.toml file.",
+        note: text("agents-tailnet-app-codex-note"),
         text: `[mcp_servers.sval]\nurl = "${url}"`,
       },
       {
         id: "other",
-        label: "Other apps",
-        note: "In an app that runs only local MCP servers, add a server that runs this command.",
+        label: text("agents-tailnet-app-other"),
+        note: text("agents-tailnet-app-other-note"),
         text: `npx mcp-remote ${url}`,
       },
     ];
@@ -249,18 +244,22 @@
       people: [
         {
           entry: { kind: "owner" },
-          label: login ? `You (${login})` : "You",
+          label: login
+            ? text("agents-tailnet-who-you-login", { login })
+            : text("agents-tailnet-who-you"),
         },
         ...[...users].map(([user, name]) => ({
           entry: { kind: "user", login: user },
           label: name ? `${name} (${user})` : user,
         })),
         ...[...tags].map(([tag, count]) => {
-          const name = `Devices tagged ${tag.replace(/^tag:/, "")}`;
+          const named = { tag: tag.replace(/^tag:/, ""), count };
           // A tag the tailnet no longer has counts nothing worth showing.
           return {
             entry: { kind: "tag", tag },
-            label: count ? `${name} (${count})` : name,
+            label: count
+              ? text("agents-tailnet-who-tag-count", named)
+              : text("agents-tailnet-who-tag", named),
           };
         }),
       ],
@@ -291,13 +290,17 @@
     const people = of("owner", "user");
     const tags = of("tag");
     const devices = of("device");
-    return [
-      people && `${people} ${people === 1 ? "person" : "people"}`,
-      tags && counted(tags, "tag"),
-      devices && counted(devices, "device"),
-    ]
-      .filter(Boolean)
-      .join(" and ");
+    const [first, second, third] = [
+      people && text("agents-tailnet-picked-people", { count: people }),
+      tags && text("agents-tailnet-picked-tags", { count: tags }),
+      devices && text("agents-tailnet-picked-devices", { count: devices }),
+    ].filter(Boolean);
+    if (third) {
+      return text("agents-tailnet-picked-three", { first, second, third });
+    }
+    return second
+      ? text("agents-tailnet-picked-two", { first, second })
+      : first;
   }
 
   const SvalAgentsTailnet = {
@@ -391,9 +394,11 @@
                 ...config,
                 controlAttrs: {
                   ...config.controlAttrs,
-                  description: this._tailnetShown
-                    ? "Sval keeps your Tailscale sign-in and settings. Turn on agent access to change this setting."
-                    : "Turn on agent access to change this setting.",
+                  description: text(
+                    this._tailnetShown
+                      ? "agents-tailnet-switch-off-kept"
+                      : "agents-tailnet-switch-off"
+                  ),
                 },
               },
       });
@@ -565,7 +570,10 @@
         if (!caller) {
           continue;
         }
-        const name = `${caller.client} on ${caller.device}`;
+        const name = text("agents-tailnet-entry-name", {
+          client: caller.client,
+          device: caller.device,
+        });
         if (!entries.has(name)) {
           entries.set(name, { name, workspaceIds: [] });
         }
@@ -638,7 +646,7 @@
             document,
             "p",
             { className: "sval-note", id: "sval-tailnet-helper" },
-            "Sval's Tailscale helper keeps agent access through Tailscale on after you quit Sval and starts again when you log in to this computer."
+            text("agents-tailnet-helper-note")
           ),
           this._advanced(
             { id: "sval-tailnet-advanced" },
@@ -685,8 +693,11 @@
         line,
         "on",
         status.login
-          ? `On. Connected to ${tailnet} as ${status.login}.`
-          : `On. Connected to ${tailnet}.`
+          ? text("agents-tailnet-connected-as", {
+              tailnet,
+              login: status.login,
+            })
+          : text("agents-tailnet-connected", { tailnet })
       );
     },
 
@@ -712,7 +723,7 @@
         );
       // Connecting shows the spinner Agent access's loading line has.
       const connecting = () => {
-        const line = say("Connecting to your tailnet…");
+        const line = say(text("agents-tailnet-connecting"));
         line.classList.add("sval-agents-loading");
         return line;
       };
@@ -727,7 +738,7 @@
             type: "primary",
             busy: this._tailnetSigningIn,
           },
-          "Sign In to Tailscale"
+          text("agents-tailnet-sign-in")
         );
         button.addEventListener("click", () => this._signInToTailscale());
         return button;
@@ -737,7 +748,7 @@
           document,
           "sval-button",
           { id: "sval-tailnet-key", dataset: { svalKey: "tailnet-key" } },
-          "Sign In with an Auth Key File…"
+          text("agents-tailnet-sign-in-key")
         );
         key.addEventListener("click", () => this._signInWithKey());
         return this._advanced({ id: "sval-tailnet-advanced" }, key);
@@ -750,7 +761,7 @@
         case "failed":
           return {
             top: [
-              say("Sval's Tailscale helper couldn't connect to your tailnet."),
+              say(text("agents-tailnet-failed")),
               status.authURL ? signIn() : null,
             ].filter(Boolean),
             details: [keyInAdvanced()],
@@ -767,12 +778,17 @@
       }
       const url = addressOf(status.dnsName);
       const details = [
-        say("Agents on your tailnet can reach Sval at this address:"),
-        this._copyRow("sval-tailnet-address", url, "Sval's tailnet address"),
+        say(text("agents-tailnet-address-intro")),
+        this._copyRow(
+          "sval-tailnet-address",
+          url,
+          text("agents-tailnet-address-label"),
+          text("agents-tailnet-address-copy-label")
+        ),
         this._advanced(
           {
             id: "sval-tailnet-apps",
-            label: "Setup instructions for AI apps",
+            label: text("agents-tailnet-apps-setup"),
             marks: APP_MARKS.map(lazy.brandURL),
           },
           ...appConfigs(url).flatMap(app => [
@@ -792,7 +808,8 @@
             this._copyRow(
               `sval-tailnet-config-${app.id}`,
               app.text,
-              `Configuration for ${app.label}`
+              text("agents-tailnet-config-label", { app: app.label }),
+              text("agents-tailnet-config-copy-label", { app: app.label })
             ),
           ])
         ),
@@ -826,10 +843,7 @@
         this._sayTailnet("", "");
         this._openSignInWindow(url);
       } else if (url === null) {
-        this._sayTailnet(
-          "sign-in",
-          "Sval couldn't get a sign-in link from Tailscale. Try again."
-        );
+        this._sayTailnet("sign-in", text("agents-tailnet-sign-in-failed"));
       }
       this._drawTailnet();
     },
@@ -894,15 +908,16 @@
     },
 
     /**
-     * A read-only field holding `text`, with a Copy button beside it.
+     * A read-only field holding `value`, with a Copy button beside it.
      *
      * @param {string} id The field's id.
-     * @param {string} text
+     * @param {string} value
      * @param {string} label The field's accessible name.
+     * @param {string} copyLabel The Copy button's accessible name.
      * @returns {Element}
      */
-    _copyRow(id, text, label) {
-      const lines = text.split("\n").length;
+    _copyRow(id, value, label, copyLabel) {
+      const lines = value.split("\n").length;
       const field = htmlElement(document, "sval-field", {
         id,
         className: "sval-add-input",
@@ -912,7 +927,7 @@
         spellcheck: false,
         multiline: lines > 1,
         attrs: { "aria-label": label },
-        value: text,
+        value,
         ...(lines > 1 ? { rows: lines } : {}),
       });
       const copy = htmlElement(
@@ -921,21 +936,21 @@
         {
           className: "sval-agent-small",
           id: `${id}-copy`,
-          attrs: { "aria-label": `Copy ${label}` },
+          attrs: { "aria-label": copyLabel },
         },
-        "Copy"
+        text("agents-tailnet-copy")
       );
       copy.addEventListener("click", () => {
         try {
           Cc["@mozilla.org/widget/clipboardhelper;1"]
             .getService(Ci.nsIClipboardHelper)
             .copyString(field.value);
-          copy.showDone("Copied");
+          copy.showDone(text("agents-copied"));
         } catch (err) {
           lazy.SvalLog.warn(
             `copying Tailscale access text failed: ${lazy.SvalLog.errorName(err)}`
           );
-          this._sayTailnet("copy", "Couldn't copy. The text is selected.");
+          this._sayTailnet("copy", text("agents-copy-failed"));
           field.focus();
           field.select();
         }
@@ -974,15 +989,9 @@
             `saving Tailscale access failed: ${lazy.SvalLog.errorName(err)}`
           );
           if (err instanceof lazy.ConfigNotWrittenError) {
-            this._sayTailnet(
-              "list",
-              "Sval saved the change, but Sval's Tailscale helper didn't get the new list of who can connect. Try again."
-            );
+            this._sayTailnet("list", text("agents-tailnet-list-not-sent"));
           } else {
-            this._sayTailnet(
-              "save",
-              "Sval couldn't save the change. Try again."
-            );
+            this._sayTailnet("save", text("agents-tailnet-save-failed"));
           }
         }
         this._tailnetDrawn = null;
@@ -1028,7 +1037,7 @@
           document,
           "h3",
           { id: "sval-tailnet-who-heading" },
-          "Who can connect"
+          text("agents-tailnet-who-heading")
         ),
         htmlElement(
           document,
@@ -1036,17 +1045,25 @@
           { id: "sval-tailnet-who", className: "sval-tailnet-who" },
           this._tailnetPicker(
             "people",
-            "Devices of these people",
+            text("agents-tailnet-who-people"),
             people,
             held,
-            keys => pickedSummary(picked(people, keys), "None")
+            keys =>
+              pickedSummary(
+                picked(people, keys),
+                text("agents-tailnet-picked-none")
+              )
           ),
           this._tailnetPicker(
             "devices",
-            "Plus these devices",
+            text("agents-tailnet-who-devices"),
             devices,
             held,
-            keys => pickedSummary(picked(devices, keys), "None added")
+            keys =>
+              pickedSummary(
+                picked(devices, keys),
+                text("agents-tailnet-picked-none-added")
+              )
           )
         ),
         kinds.has("tag") ? this._warning("tag", TAG_WARNING) : null,
@@ -1106,8 +1123,8 @@
           name: `sval-tailnet-${id}-menu`,
           transient: true,
           items: [
-            { id: "all", label: "Select All" },
-            { id: "none", label: "None" },
+            { id: "all", label: text("agents-tailnet-who-select-all") },
+            { id: "none", label: text("agents-tailnet-who-select-none") },
             "separator",
             ...lines.map(line => ({
               id: entryKey(line.entry),
@@ -1267,7 +1284,7 @@
           id: "sval-tailnet-access",
           name: "sval-tailnet-access",
           look: "list",
-          attrs: { "aria-label": "What agents can do on sites" },
+          attrs: { "aria-label": text("agents-tailnet-rules-heading") },
         },
         ACCESS.map(([value, label, description]) =>
           htmlElement(document, "sval-choice-option", {
@@ -1285,7 +1302,7 @@
       });
       const uploads = this._tailnetSwitch(
         "sval-tailnet-uploads",
-        "Agents can upload files from a selected folder",
+        text("agents-tailnet-uploads-switch"),
         !!rules.uploadsFolder,
         async (on, toggle) => {
           if (!on) {
@@ -1296,7 +1313,7 @@
             return;
           }
           const path = await this._pickTailnetPath(
-            "Choose the folder agents can upload files from",
+            text("agents-tailnet-uploads-pick"),
             Ci.nsIFilePicker.modeGetFolder
           );
           if (!path) {
@@ -1306,29 +1323,39 @@
           this._changeTailnetRules(held => ({ ...held, uploadsFolder: path }));
         },
         rules.uploadsFolder
-          ? `Agents can upload files from ${rules.uploadsFolder}.`
+          ? text("agents-tailnet-uploads-folder", {
+              folder: rules.uploadsFolder,
+            })
           : null,
         "sval-tailnet-folder"
       );
       const warning = this._notice(
         "warn",
         {},
-        "Agents act on sites with your sign-ins, so any page an agent reads could trick the agent into doing things in your accounts while nobody is watching."
+        text("agents-tailnet-combination-warning")
       );
       warning.id = "sval-tailnet-combination";
       warning.hidden = rules.isolated || rules.access !== "full";
       return [
-        htmlElement(document, "h3", {}, "What agents can do on sites"),
+        htmlElement(document, "h3", {}, text("agents-tailnet-rules-heading")),
         access,
-        this._ruleSwitch("downloads", "Agents can download files", rules),
+        this._ruleSwitch(
+          "downloads",
+          text("agents-tailnet-downloads-switch"),
+          rules
+        ),
         uploads,
-        this._ruleSwitch("devtools", "Agents can use developer tools", rules),
+        this._ruleSwitch(
+          "devtools",
+          text("agents-tailnet-devtools-switch"),
+          rules
+        ),
         this._tailnetSwitch(
           "sval-tailnet-isolated",
-          "Agents work in an Isolated Workspace",
+          text("agents-tailnet-isolated-switch"),
           rules.isolated,
           on => this._changeTailnetRules(held => ({ ...held, isolated: on })),
-          "An Isolated Workspace has its own sign-ins and cookies, so agents can't use yours."
+          text("agents-tailnet-isolated-note")
         ),
         warning,
       ];
@@ -1407,19 +1434,25 @@
           site,
           siteSummary(levelOf(entry.access), entry),
           button(
-            "Edit…",
+            text("agents-tailnet-sites-edit"),
             {
               slot: "end",
-              attrs: { "aria-label": `Edit ${site}` },
+              attrs: {
+                "aria-label": text("agents-tailnet-sites-edit-label", { site }),
+              },
               dataset: { action: "edit", svalKey: `tailnet-edit:${site}` },
             },
             () => this._tailnetSiteDialog("use", rules, site)
           ),
           button(
-            "Remove",
+            text("agents-tailnet-sites-remove"),
             {
               slot: "end",
-              attrs: { "aria-label": `Remove ${site}` },
+              attrs: {
+                "aria-label": text("agents-tailnet-sites-remove-label", {
+                  site,
+                }),
+              },
               dataset: { action: "remove", svalKey: `tailnet-remove:${site}` },
             },
             () => removeSite(site)
@@ -1431,10 +1464,14 @@
           site,
           null,
           button(
-            "Remove",
+            text("agents-tailnet-sites-remove"),
             {
               slot: "end",
-              attrs: { "aria-label": `Remove ${site}` },
+              attrs: {
+                "aria-label": text("agents-tailnet-sites-remove-label", {
+                  site,
+                }),
+              },
               dataset: {
                 action: "remove",
                 svalKey: `tailnet-unblock:${site}`,
@@ -1445,33 +1482,43 @@
         )
       );
       return [
-        htmlElement(document, "h3", {}, "Sites agents can use"),
+        htmlElement(
+          document,
+          "h3",
+          {},
+          text("agents-tailnet-sites-use-heading")
+        ),
         list(
           "sval-tailnet-sites",
-          "Sites agents can use",
+          text("agents-tailnet-sites-use-heading"),
           own,
-          "Agents follow the settings above on every site. Add a site to give the site settings of its own."
+          text("agents-tailnet-sites-use-empty")
         ),
         htmlElement(
           document,
           "p",
           { className: "sval-note" },
-          "To let agents reach a device on your local network, add the device's address, such as 192.168.1.7."
+          text("agents-tailnet-sites-local-note")
         ),
         button(
-          "Add Site…",
+          text("agents-tailnet-sites-add"),
           { id: "sval-tailnet-add-site", dataset: { svalKey: "tailnet-add" } },
           () => this._tailnetSiteDialog("use", rules, null)
         ),
-        htmlElement(document, "h3", {}, "Sites agents can't open"),
+        htmlElement(
+          document,
+          "h3",
+          {},
+          text("agents-tailnet-sites-blocked-heading")
+        ),
         list(
           "sval-tailnet-blocked",
-          "Sites agents can't open",
+          text("agents-tailnet-sites-blocked-heading"),
           blocked,
-          "No site is blocked."
+          text("agents-tailnet-sites-blocked-empty")
         ),
         button(
-          "Add Site…",
+          text("agents-tailnet-sites-add"),
           {
             id: "sval-tailnet-add-blocked",
             dataset: { svalKey: "tailnet-add-blocked" },
@@ -1505,7 +1552,7 @@
       let folder = start.uploadsFolder;
       const field = htmlElement(document, "sval-field", {
         id: "sval-tailnet-site-name",
-        label: "Site",
+        label: text("agents-tailnet-dialog-site"),
         spellcheck: false,
         autocomplete: "off",
         placeholder: "example.com",
@@ -1520,13 +1567,18 @@
           value
         );
       const allowDeny = [
-        ["allow", "Allow"],
-        ["deny", "Deny"],
+        ["allow", text("agents-tailnet-dialog-allow")],
+        ["deny", text("agents-tailnet-dialog-deny")],
       ];
       const choices =
         which === "use"
           ? [
-              ["access", "Access", SITE_ACCESS, start.access],
+              [
+                "access",
+                text("agents-tailnet-dialog-access"),
+                SITE_ACCESS,
+                start.access,
+              ],
               ...SITE_ANSWERS.map(([kind, label]) => [
                 kind,
                 label,
@@ -1566,7 +1618,9 @@
         document,
         "sval-button",
         { slot: "actions", id: "sval-tailnet-site-ok", type: "primary" },
-        editing ? "Save" : "Add"
+        text(
+          editing ? "agents-tailnet-dialog-save" : "agents-tailnet-dialog-add"
+        )
       );
       const folderNote = htmlElement(document, "p", {
         className: "sval-note",
@@ -1574,7 +1628,7 @@
       });
       const showFolder = () => {
         folderNote.textContent = folder
-          ? `Agents can upload files from ${folder}.`
+          ? text("agents-tailnet-uploads-folder", { folder })
           : "";
         folderNote.hidden = !folder;
       };
@@ -1588,7 +1642,7 @@
         // The site's entry needs the folder, so the dialog waits for it.
         ok.disabled = true;
         folder = await this._pickTailnetPath(
-          "Choose the folder agents can upload files from",
+          text("agents-tailnet-uploads-pick"),
           Ci.nsIFilePicker.modeGetFolder
         );
         ok.disabled = false;
@@ -1602,7 +1656,7 @@
         document,
         "sval-button",
         { slot: "actions", dataset: { button: "cancel" } },
-        "Cancel"
+        text("agents-tailnet-dialog-cancel")
       );
       const card = htmlElement(
         document,
@@ -1612,7 +1666,11 @@
           document,
           "h2",
           { slot: "title", id: "sval-tailnet-site-dialog-title" },
-          which === "use" ? "Sites agents can use" : "Sites agents can't open"
+          text(
+            which === "use"
+              ? "agents-tailnet-dialog-use-title"
+              : "agents-tailnet-dialog-blocked-title"
+          )
         ),
         field,
         ...choices.flatMap(([kind, , row]) =>
@@ -1640,8 +1698,7 @@
         }
         const site = lazy.siteOfTyped(field.value);
         if (!site) {
-          field.error =
-            "Enter a site, such as example.com, or an address, such as 192.168.1.7.";
+          field.error = text("agents-tailnet-dialog-site-error");
           field.focus();
           return;
         }
@@ -1687,18 +1744,18 @@
     _tailnetEntriesList(entries) {
       const list = htmlElement(document, "sval-list", {
         id: "sval-tailnet-entries",
-        attrs: { "aria-label": "Apps that have connected" },
+        attrs: { "aria-label": text("agents-tailnet-entries-heading") },
       });
       list.append(...entries.map(entry => this._tailnetEntryRow(entry)));
       return [
-        htmlElement(document, "h3", {}, "Apps that have connected"),
+        htmlElement(document, "h3", {}, text("agents-tailnet-entries-heading")),
         entries.length
           ? list
           : htmlElement(
               document,
               "p",
               { className: "sval-note", id: "sval-tailnet-no-entries" },
-              "No app has connected yet."
+              text("agents-tailnet-entries-empty")
             ),
       ];
     },
@@ -1721,10 +1778,19 @@
           disabled: !count,
           dataset: { svalKey: `tailnet-stop:${entry.name}`, action: "stop" },
           attrs: {
-            "aria-label": `${entry.stopped ? "Resume" : "Stop"} ${entry.name}`,
+            "aria-label": text(
+              entry.stopped
+                ? "agents-tailnet-entry-resume-label"
+                : "agents-tailnet-entry-stop-label",
+              { name: entry.name }
+            ),
           },
         },
-        entry.stopped ? "Resume" : "Stop"
+        text(
+          entry.stopped
+            ? "agents-tailnet-entry-resume"
+            : "agents-tailnet-entry-stop"
+        )
       );
       stop.addEventListener("click", () => {
         for (const id of entry.workspaceIds) {
@@ -1743,9 +1809,13 @@
             svalKey: `tailnet-delete:${entry.name}`,
             action: "delete",
           },
-          attrs: { "aria-label": `Delete the Workspaces of ${entry.name}` },
+          attrs: {
+            "aria-label": text("agents-tailnet-entry-delete-label", {
+              name: entry.name,
+            }),
+          },
         },
-        "Delete Workspaces"
+        text("agents-tailnet-entry-delete")
       );
       remove.addEventListener("click", () =>
         this._deleteTailnetWorkspaces(entry)
@@ -1775,7 +1845,7 @@
             document,
             "span",
             { className: "sval-note" },
-            count === 1 ? "1 Workspace" : `${count} Workspaces`
+            text("agents-tailnet-entry-workspaces", { count })
           )
         ),
         stop,
@@ -1791,15 +1861,12 @@
     async _deleteTailnetWorkspaces(entry) {
       const count = entry.workspaceIds.length;
       const { ok } = await this._confirm({
-        title:
-          count === 1
-            ? `Delete the Workspace of ${entry.name}?`
-            : `Delete the ${count} Workspaces of ${entry.name}?`,
-        body:
-          count === 1
-            ? "Sval deletes every tab in the Workspace too."
-            : "Sval deletes every tab in the Workspaces too.",
-        ok: "Delete",
+        title: text("agents-tailnet-delete-title", {
+          count,
+          name: entry.name,
+        }),
+        body: text("agents-tailnet-delete-body", { count }),
+        ok: text("agents-tailnet-delete-ok"),
         tone: "danger",
         state: "tailnet-delete",
       });
@@ -1844,15 +1911,9 @@
           `turning Tailscale access ${turningOn ? "on" : "off"} failed: ${lazy.SvalLog.errorName(err)}`
         );
         if (turningOn) {
-          this._sayTailnet(
-            "turn-on",
-            "Agent access through Tailscale couldn't turn on. Check that your computer lets Sval's Tailscale helper start when you log in, then try again."
-          );
+          this._sayTailnet("turn-on", text("agents-tailnet-turn-on-failed"));
         } else {
-          this._sayTailnet(
-            "turn-off",
-            "Sval couldn't turn off agent access through Tailscale completely. Try again."
-          );
+          this._sayTailnet("turn-off", text("agents-tailnet-turn-off-failed"));
         }
       }
       this._tailnetBusy = false;
@@ -1867,9 +1928,9 @@
      */
     async _confirmTailnetOff() {
       const { ok } = await this._confirm({
-        title: "Turn off agent access through Tailscale?",
-        body: "Sval leaves your tailnet and erases the sign-in and every setting in Tailscale details: who can connect, what agents can do on sites, the sites in Advanced, and the apps that have connected.",
-        ok: "Turn Off and Erase",
+        title: text("agents-tailnet-off-title"),
+        body: text("agents-tailnet-off-body"),
+        ok: text("agents-tailnet-off-ok"),
         tone: "danger",
         state: "tailnet-off",
       });
@@ -1879,7 +1940,7 @@
     /** Asks for an auth key file, and signs the node in with it. */
     async _signInWithKey() {
       const path = await this._pickTailnetPath(
-        "Choose a Tailscale auth key file",
+        text("agents-tailnet-key-pick"),
         Ci.nsIFilePicker.modeOpen
       );
       if (!path) {
@@ -1892,10 +1953,7 @@
         lazy.SvalLog.warn(
           `signing in to Tailscale with an auth key failed: ${lazy.SvalLog.errorName(err)}`
         );
-        this._sayTailnet(
-          "auth-key",
-          "Sval couldn't sign in with the auth key. Try again."
-        );
+        this._sayTailnet("auth-key", text("agents-tailnet-key-failed"));
       }
       this._drawTailnet();
     },

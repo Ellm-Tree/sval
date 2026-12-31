@@ -18,6 +18,10 @@
 
 {
   const { prefSetting } = window.SvalSettingsHelpers;
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
 
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
@@ -163,15 +167,9 @@
 
   /** What each of `SvalTrackingSettings`' switches is called. */
   const SWITCH_LABELS = new Map([
-    [
-      "sval-query-stripping",
-      "Strip tracking parameters from the addresses you open",
-    ],
-    ["sval-bounce-tracking", "Block redirect tracking"],
-    [
-      "sval-referrer-trim",
-      "Never send a page's full address to the next site you go to",
-    ],
+    ["sval-query-stripping", text("settings-tracking-query-stripping")],
+    ["sval-bounce-tracking", text("settings-tracking-bounce")],
+    ["sval-referrer-trim", text("settings-tracking-referrer-trim")],
   ]);
 
   /**
@@ -219,17 +217,16 @@
           headingLevel: 2,
           icon: "site-alert",
           controlAttrs: {
-            label: "Data breach warnings",
-            searchkeywords: "breach pwned leak",
+            label: text("settings-breaches-label"),
+            searchkeywords: text("settings-breaches-keywords"),
           },
           items: [
             {
               id: "svalBreachWarnings",
               controlAttrs: {
                 id: "sval-breach-warnings",
-                label: "Warn about sites with a data breach in the last year",
-                description:
-                  "Sval checks sites against Have I Been Pwned's list of breaches, which Sval downloads from Mozilla only while this warning is on.",
+                label: text("settings-breaches-warn-label"),
+                description: text("settings-breaches-warn-description"),
               },
             },
           ],
@@ -241,35 +238,31 @@
           headingLevel: 2,
           icon: "private",
           controlAttrs: {
-            label: "Private windows",
-            searchkeywords:
-              "private notifications downloads always private browsing mode",
+            label: text("settings-private-label"),
+            searchkeywords: text("settings-private-keywords"),
           },
           items: [
             {
               id: "svalAlwaysPrivate",
               controlAttrs: {
                 id: "sval-always-private",
-                label: "Open every new window as a private window",
-                description:
-                  "Private windows have your Favorites and leave out your Workspaces and pins. Windows that are already open don't change.",
+                label: text("settings-private-always-label"),
+                description: text("settings-private-always-description"),
               },
             },
             {
               id: "svalPrivateNotifications",
               controlAttrs: {
                 id: "sval-private-notifications",
-                label: "Let websites send notifications from private windows",
-                description:
-                  "Your system shows each notification outside the private window, and keeps the notification after the window closes.",
+                label: text("settings-private-notifications-label"),
+                description: text("settings-private-notifications-description"),
               },
             },
             {
               id: "svalPrivateDeleteDownloads",
               controlAttrs: {
                 id: "sval-private-delete-downloads",
-                label:
-                  "Delete files downloaded in a private window when the window closes",
+                label: text("settings-private-delete-downloads"),
               },
             },
           ],
@@ -278,15 +271,15 @@
           headingLevel: 2,
           icon: "favorite",
           controlAttrs: {
-            label: "Bookmarklets",
-            searchkeywords: "bookmarklet javascript favorites",
+            label: text("settings-bookmarklets-label"),
+            searchkeywords: text("settings-bookmarklets-keywords"),
           },
           items: [
             {
               id: "svalBookmarklets",
               controlAttrs: {
                 id: "sval-bookmarklets",
-                label: "Run bookmarklets from Favorites",
+                label: text("settings-bookmarklets-run"),
               },
             },
           ],

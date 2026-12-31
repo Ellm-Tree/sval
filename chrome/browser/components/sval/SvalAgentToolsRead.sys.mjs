@@ -103,8 +103,8 @@ export const getSnapshot = {
   ),
   annotations: READ_ONLY,
   page: READ,
-  activity: "Reading the page",
-  did: "Finished reading the page",
+  activity: "agents-doing-read-page",
+  did: "agents-did-read-page",
   async run(call, { tab, ref, viewport_only }) {
     const { browser } = call;
     const { text, truncated, fragmentNamesElement } = await pageActor(
@@ -137,8 +137,8 @@ export const getScreenshot = {
   inputSchema: input({ tab: TAB }, ["tab"]),
   annotations: READ_ONLY,
   page: READ,
-  activity: "Looking at the page",
-  did: "Looked at the page",
+  activity: "agents-doing-screenshot",
+  did: "agents-did-screenshot",
   async run(call) {
     const { browser } = call;
     const data = await screenshot(browser, {
@@ -172,8 +172,8 @@ export const getPageSource = {
   ),
   annotations: READ_ONLY,
   page: READ,
-  activity: "Reading the page",
-  did: "Finished reading the page",
+  activity: "agents-doing-read-page",
+  did: "agents-did-read-page",
   async run(call, { tab, ref, offset = 0, max_chars }) {
     const { browser } = call;
     const source = await pageActor(browser).source({
@@ -215,8 +215,8 @@ export const getPageText = {
   ),
   annotations: READ_ONLY,
   page: READ,
-  activity: "Reading the page",
-  did: "Finished reading the page",
+  activity: "agents-doing-read-page",
+  did: "agents-did-read-page",
   async run(call, { tab, ref, offset = 0, max_chars }) {
     const { browser } = call;
     const page = await pageActor(browser).text({
@@ -275,8 +275,8 @@ export const readPage = {
   annotations: MOVES,
   page: null,
   actsOn: ({ url, search }) => agentSiteOf(url ?? searchAddress(search)),
-  activity: "Reading a page",
-  did: "Read a page",
+  activity: "agents-doing-read-new-page",
+  did: "agents-did-read-new-page",
   check({ url, search }) {
     if ((url === undefined) === (search === undefined)) {
       throw new ToolError(
@@ -322,8 +322,8 @@ export const waitForText = {
   ),
   annotations: READ_ONLY,
   page: null,
-  activity: "Waiting for the page",
-  did: "Waited for the page",
+  activity: "agents-doing-wait",
+  did: "agents-did-wait",
   async run(call, { tab, text, timeout_ms = DEFAULT_WAIT_MS }) {
     const deadline = Date.now() + timeout_ms;
     for (;;) {
@@ -391,8 +391,8 @@ export const getConsoleMessages = {
   ),
   annotations: READ_ONLY,
   page: READ,
-  activity: "Reading the console",
-  did: "Finished reading the console",
+  activity: "agents-doing-read-console",
+  did: "agents-did-read-console",
   async run(
     call,
     { tab, cursor, max_messages: limit = CONSOLE_LIMIT_DEFAULT }

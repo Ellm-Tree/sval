@@ -17,11 +17,13 @@
 /**
  * @typedef {object} PaneConfig
  * @property {string} id What the address names it by.
- * @property {string} title Its title, in the nav and over its sections.
+ * @property {string} title Its title, in the nav and over its sections, as
+ *   its message in `settings.ftl`.
  * @property {string} [icon] Its icon's name in `SvalIcons`.
  * @property {Array<string|{heading: string}|{advanced: string[]}>} sections
  *   What it shows, top to bottom: a section by its id, a heading over the
- *   sections after it, or the category's Advanced, holding the sections it
+ *   sections after it, as its message in `settings.ftl`, or the category's
+ *   Advanced, holding the sections it
  *   names (spec §10.8, "Advanced settings are one pattern").
  * @property {string[]} [names] The other names its address has had.
  * @property {string} [parent] The category a page of a category's opens
@@ -32,7 +34,7 @@
 export const PANES = [
   {
     id: "general",
-    title: "General",
+    title: "settings-pane-general",
     icon: "settings",
     names: ["paneGeneral", "sync", "languages", "home"],
     sections: [
@@ -49,7 +51,7 @@ export const PANES = [
   },
   {
     id: "appearance",
-    title: "Appearance",
+    title: "settings-pane-appearance",
     icon: "eye",
     names: ["accessibility"],
     sections: [
@@ -59,7 +61,7 @@ export const PANES = [
       "svalAddressBar",
       "svalAddressDisplay",
       "svalAddressPins",
-      { heading: "Accessibility" },
+      { heading: "settings-heading-accessibility" },
       "svalZoom",
       "svalFonts",
       "svalColors",
@@ -69,21 +71,21 @@ export const PANES = [
   },
   {
     id: "tabs",
-    title: "Tabs",
+    title: "settings-pane-tabs",
     icon: "workspaces",
     names: ["workspaces", "svalWorkspaces", "tabsBrowsing"],
     sections: ["svalTabArchive", "svalFeeds", "svalTabSwitching"],
   },
   {
     id: "links",
-    title: "Links",
+    title: "settings-pane-links",
     icon: "links",
     names: ["svalLinks"],
     sections: ["svalLinksApps", "svalLinksInPages", "svalLinkRules"],
   },
   {
     id: "search",
-    title: "Search and Launcher",
+    title: "settings-pane-search",
     icon: "search",
     sections: [
       "svalSearchEngines",
@@ -94,24 +96,24 @@ export const PANES = [
   },
   {
     id: "downloads",
-    title: "Downloads",
+    title: "settings-pane-downloads",
     icon: "downloads",
     sections: ["svalDownloadFolder", "svalFileTypes"],
   },
   {
     id: "privacy",
-    title: "Privacy and protection",
+    title: "settings-pane-privacy",
     icon: "privacy",
     names: ["svalAds"],
     sections: [
-      { heading: "Blocking and tracking" },
+      { heading: "settings-heading-blocking" },
       "svalBlocking",
       "svalTracking",
       "svalFingerprinting",
-      { heading: "Connections" },
+      { heading: "settings-heading-connections" },
       "svalHttpsOnly",
       "svalSecureDns",
-      { heading: "Warnings" },
+      { heading: "settings-heading-warnings" },
       "svalDangerous",
       "svalBreaches",
       { advanced: ["svalBookmarklets", "svalCertificates", "svalProxy"] },
@@ -119,27 +121,27 @@ export const PANES = [
   },
   {
     id: "browsingData",
-    title: "History and data",
+    title: "settings-pane-browsing-data",
     icon: "history",
     sections: ["svalHistory", "svalCookies", "svalPrivateWindows"],
   },
   {
     id: "passwords",
-    title: "Passwords",
+    title: "settings-pane-passwords",
     icon: "password",
     names: ["passwordsAutofill"],
     sections: ["svalPasswords"],
   },
   {
     id: "sites",
-    title: "Sites",
+    title: "settings-pane-sites",
     icon: "sites",
     names: ["svalSites", "permissionsData"],
     sections: ["svalSitePage", "svalSiteDefaults", "svalSites"],
   },
   {
     id: "extensions",
-    title: "Extensions",
+    title: "settings-pane-extensions",
     icon: "extensions-settings",
     names: ["svalExtensions"],
     sections: [
@@ -153,7 +155,7 @@ export const PANES = [
   },
   {
     id: "agents",
-    title: "Agents",
+    title: "settings-pane-agents",
     icon: "agents",
     names: ["svalAgents"],
     sections: [
@@ -167,7 +169,7 @@ export const PANES = [
   },
   {
     id: "devices",
-    title: "Sync and devices",
+    title: "settings-pane-devices",
     icon: "sync",
     names: ["svalSync", "svalDevices"],
     sections: [
@@ -179,7 +181,7 @@ export const PANES = [
   },
   {
     id: "keyboard",
-    title: "Keyboard shortcuts",
+    title: "settings-pane-keyboard",
     icon: "keyboard",
     names: ["svalKeyboard"],
     sections: ["svalKeyboard"],
@@ -187,7 +189,7 @@ export const PANES = [
   { separator: true },
   {
     id: "about",
-    title: "About Sval",
+    title: "settings-pane-about",
     icon: "sval",
     sections: [
       "svalAppUpdates",
@@ -211,7 +213,7 @@ export const SUBPANES = [
   {
     id: "history",
     parent: "browsingData",
-    title: "History",
+    title: "settings-pane-history",
     sections: ["svalHistoryChoices"],
   },
 ];

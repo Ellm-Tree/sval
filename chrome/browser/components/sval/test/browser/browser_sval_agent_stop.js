@@ -30,6 +30,10 @@ const { AGENT_ACTIVITY_TOPIC, isWorkspaceStopped, stopWorkspace } =
 const { answerDialog } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentToolsInput.sys.mjs"
 );
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const agentsText = textFrom("sval/agents.ftl");
 
 add_setup(async function () {
   await within(SvalPanel.started, 10_000, "the panel's startup");
@@ -280,7 +284,7 @@ add_task(async function a_stopped_call_answers_no_dialog_after_resume() {
   const found = TestUtils.topicObserved(
     AGENT_ACTIVITY_TOPIC,
     (subject, data) =>
-      subject === browser && data.startsWith(answerDialog.activity)
+      subject === browser && data.startsWith(agentsText(answerDialog.activity))
   );
   const answering = call("answer_dialog", { tab, accept: false });
   answering.catch(() => {});

@@ -14,8 +14,8 @@ import {
   ToolError,
 } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
+  allowOrDeny,
   answerOf,
-  CHOICES,
   scopeMenuOf,
   tooManyWaitingToAct,
 } from "moz-src:///browser/components/sval/SvalAgentAsk.sys.mjs";
@@ -36,7 +36,10 @@ import {
 } from "moz-src:///browser/components/sval/SvalAgentTabRegistry.sys.mjs";
 import { onTabGone } from "moz-src:///browser/components/sval/SvalAgentTabLife.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+
+const text = textFrom("sval/agents.ftl");
 
 /**
  * How far up a chain of openers a write is traced to the agent's input it
@@ -67,12 +70,10 @@ export const CAP_MS = 10_000;
  */
 export const OPEN_MAX_MS = 30_000;
 
-/** What the write alert says sent the writes it lists. */
-const INPUT_DETAIL =
-  "Clicking or typing in the page sent these requests. Allow them?";
+/** What the write alert says sent the writes it lists, as a message's id. */
+const INPUT_DETAIL = "agents-ask-writes-detail";
 
-const LATE_DETAIL =
-  "A page the agent clicked or typed in sent these requests after it was done. Allow them?";
+const LATE_DETAIL = "agents-ask-writes-detail-late";
 
 /**
  * The write alert's list for `batch`: the first `MAX_ITEMS` requests, then a
@@ -89,7 +90,10 @@ function itemsOf(batch) {
   }));
   if (batch.length > MAX_ITEMS) {
     const more = batch.length - MAX_ITEMS;
-    items.push({ text: `and ${more} more`, data: { more } });
+    items.push({
+      text: text("agents-ask-writes-more", { count: more }),
+      data: { more },
+    });
   }
   return items;
 }
@@ -1037,7 +1041,7 @@ export function createWriteGate({
    *
    * @param {object} agent
    * @param {Array} batch The writes held, from `ActionWindow.inputDone`.
-   * @param {string} detail What sent them, for the alert.
+   * @param {string} detail What sent them, for the alert, as a message's id.
    * @returns {Promise<"allowed"|"denied">}
    */
   async function askAboutWrites(agent, batch, detail) {
@@ -1056,12 +1060,23 @@ export function createWriteGate({
     // Writes from one page can be saved for its host or its whole site. The
     // pages of several hosts each keep their own answer.
     const scope = sites.length === 1 ? scopeMenuOf(sites[0]) : undefined;
-    const on = scope ? "" : ` on ${sites.join(", ")}`;
-    const choices = CHOICES.map(c => ({ ...c }));
-    if (sites.length) {
+    const choices = allowOrDeny();
+    if (scope) {
       choices.push(
-        { id: "allow_always", label: `Always allow writes${on}` },
-        { id: "deny_always", label: `Always deny writes${on}` }
+        { id: "allow_always", label: text("agents-ask-writes-always-allow") },
+        { id: "deny_always", label: text("agents-ask-writes-always-deny") }
+      );
+    } else if (sites.length) {
+      const on = { sites: sites.join(", ") };
+      choices.push(
+        {
+          id: "allow_always",
+          label: text("agents-ask-writes-always-allow-sites", on),
+        },
+        {
+          id: "deny_always",
+          label: text("agents-ask-writes-always-deny-sites", on),
+        }
       );
     }
     let choice;
@@ -1070,8 +1085,8 @@ export function createWriteGate({
       const answered = answerOf(
         await ask(await whereToAsk(agent), {
           kind: detail === LATE_DETAIL ? "late-writes" : "writes",
-          question: `Agent “${agent.label}” is about to send:`,
-          detail,
+          question: text("agents-ask-writes", { agent: agent.label }),
+          detail: text(detail),
           items: itemsOf(batch),
           choices,
           defaultChoice: "deny",

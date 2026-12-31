@@ -592,25 +592,30 @@ const claudeCode = {
 const codexHome = env => env.codexHome || PathUtils.join(env.home, ".codex");
 
 /**
- * The clients Agents settings connects, in the order it lists them.
+ * The clients Agents settings connects, in the order it lists them. Each
+ * names the messages that say it was connected or disconnected, and what to
+ * do in the app next.
  */
 export const CLIENTS = [
   {
     id: "claude-code",
     label: "Claude Code",
-    restart: "Start a new Claude Code session",
+    saysConnected: "agents-client-claude-code-connected",
+    saysDisconnected: "agents-client-claude-code-disconnected",
     ...claudeCode,
   },
   {
     id: "claude-desktop",
     label: "Claude Desktop",
-    restart: "Quit and reopen Claude Desktop",
+    saysConnected: "agents-client-claude-desktop-connected",
+    saysDisconnected: "agents-client-claude-desktop-disconnected",
     ...jsonFile(claudeDesktopConfig),
   },
   {
     id: "chatgpt",
     label: "ChatGPT desktop app and Codex",
-    restart: "Restart the ChatGPT app or Codex",
+    saysConnected: "agents-client-chatgpt-connected",
+    saysDisconnected: "agents-client-chatgpt-disconnected",
     ...tomlFile(
       env => PathUtils.join(codexHome(env), "config.toml"),
       CodexToml
@@ -619,13 +624,15 @@ export const CLIENTS = [
   {
     id: "cursor",
     label: "Cursor",
-    restart: "Restart Cursor",
+    saysConnected: "agents-client-cursor-connected",
+    saysDisconnected: "agents-client-cursor-disconnected",
     ...jsonFile(env => PathUtils.join(env.home, ".cursor", "mcp.json")),
   },
   {
     id: "mistral",
     label: "Mistral Vibe",
-    restart: "Start a new Vibe session",
+    saysConnected: "agents-client-mistral-connected",
+    saysDisconnected: "agents-client-mistral-disconnected",
     ...tomlFile(
       env => PathUtils.join(env.home, ".vibe", "config.toml"),
       VibeToml
@@ -711,7 +718,7 @@ export const SvalAgentClients = {
    * Every client, with whether it is on this machine and what its entry is.
    *
    * @param {object} [env]
-   * @returns {Promise<Array<{id, label, restart, available, state}>>}
+   * @returns {Promise<Array<{id, label, saysConnected, saysDisconnected, available, state}>>}
    */
   async list(env = envNow()) {
     const { shim } = env;
@@ -732,8 +739,16 @@ export const SvalAgentClients = {
             problem = err.message;
           }
         }
-        const { id, label, restart } = client;
-        return { id, label, restart, available, state, problem };
+        const { id, label, saysConnected, saysDisconnected } = client;
+        return {
+          id,
+          label,
+          saysConnected,
+          saysDisconnected,
+          available,
+          state,
+          problem,
+        };
       })
     );
   },

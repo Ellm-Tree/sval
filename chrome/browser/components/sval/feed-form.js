@@ -25,47 +25,63 @@ const SvalFeedForm = (() => {
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/feeds.ftl");
 
-  /** The services, in the order the switch shows them. */
+  /**
+   * The services, in the order the switch shows them. Each is named by its
+   * own product's name, which every language keeps.
+   */
   const SERVICES = [
-    { value: "rss", label: "RSS", icon: "feed-rss" },
-    { value: "github", label: "GitHub", icon: "feed-github" },
-    { value: "forgejo", label: "Forgejo", icon: "feed-forgejo" },
-    { value: "gitlab", label: "GitLab", icon: "feed-gitlab" },
+    { value: "rss", name: "RSS", icon: "feed-rss" },
+    { value: "github", name: "GitHub", icon: "feed-github" },
+    { value: "forgejo", name: "Forgejo", icon: "feed-forgejo" },
+    { value: "gitlab", name: "GitLab", icon: "feed-gitlab" },
   ];
 
   /** The services on a server the user names, and the one each starts on. */
   const SERVERS = { forgejo: "", gitlab: "gitlab.com" };
 
-  /** Show's presets, each named as the feed is named until the user names it. */
+  /**
+   * Show's presets, each with the message that names it. The feed takes
+   * that name until the user names it.
+   */
   const PRESET_LABELS = {
-    "review-requests": "Review requests",
-    "my-pull-requests": "My pull requests",
-    "assigned-to-me": "Assigned to me",
-    mentions: "Mentions",
+    "review-requests": "feeds-preset-review-requests",
+    "my-pull-requests": "feeds-preset-my-pull-requests",
+    "assigned-to-me": "feeds-preset-assigned-to-me",
+    mentions: "feeds-preset-mentions",
   };
 
   /** GitLab names a pull request a merge request, so its menu does too. */
-  const GITLAB_LABELS = { "my-pull-requests": "My merge requests" };
+  const GITLAB_LABELS = {
+    "my-pull-requests": "feeds-preset-my-merge-requests",
+  };
 
   /**
    * @param {string} service
    * @param {string} preset
    * @returns {?string} the preset's label as the service's own UI names it.
    */
-  const presetLabel = (service, preset) =>
-    (service === "gitlab" && GITLAB_LABELS[preset]) ||
-    PRESET_LABELS[preset] ||
-    null;
+  const presetLabel = (service, preset) => {
+    const id =
+      (service === "gitlab" && GITLAB_LABELS[preset]) || PRESET_LABELS[preset];
+    return id ? text(id) : null;
+  };
 
-  /** How often a feed refreshes, as Edit offers it. */
-  const INTERVALS = [
-    [15, "15 minutes"],
-    [30, "30 minutes"],
-    [60, "1 hour"],
-    [180, "3 hours"],
-    [720, "12 hours"],
-  ];
+  /** How often a feed refreshes, in minutes, as Edit offers it. */
+  const INTERVALS = [15, 30, 60, 180, 720];
+
+  /**
+   * @param {number} minutes One of {@link INTERVALS}.
+   * @returns {string} The length of time, in hours from an hour up.
+   */
+  const intervalLabel = minutes =>
+    minutes < 60
+      ? text("feeds-every-minutes", { minutes })
+      : text("feeds-every-hours", { hours: minutes / 60 });
 
   /** Where each service's user makes a token. */
   const TOKEN_PAGES = {
@@ -78,17 +94,15 @@ const SvalFeedForm = (() => {
   /** What each service's token needs, said under the token field. */
   /** Examples of what each service's Custom search takes. */
   const SEARCH_NOTES = {
-    github:
-      "Type GitHub search terms, such as is:issue is:open label:bug or is:pr is:open author:@me.",
-    forgejo: "Type words to find, such as crash.",
-    gitlab: "Type words to find, such as crash.",
+    github: "feeds-search-note-github",
+    forgejo: "feeds-search-note-words",
+    gitlab: "feeds-search-note-words",
   };
 
   const TOKEN_NOTES = {
-    github:
-      "Use a fine-grained token with read access to issues and pull requests.",
-    forgejo: "The token needs read:issue and read:repository.",
-    gitlab: "The token needs the read_api scope.",
+    github: "feeds-token-note-github",
+    forgejo: "feeds-token-note-forgejo",
+    gitlab: "feeds-token-note-gitlab",
   };
 
   const CUSTOM = "custom";
@@ -165,19 +179,19 @@ const SvalFeedForm = (() => {
    * A feed address as typed, read as https when it names no scheme: a
    * bare `example.com/feed.xml` is the secure address the user meant.
    *
-   * @param {string} text
+   * @param {string} typed
    * @returns {string}
    */
-  function feedAddress(text) {
-    const trimmed = text.trim();
+  function feedAddress(typed) {
+    const trimmed = typed.trim();
     return !trimmed || /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
       ? trimmed
       : `https://${trimmed}`;
   }
 
-  function isWebAddress(text) {
+  function isWebAddress(address) {
     try {
-      return ["http:", "https:"].includes(new URL(text).protocol);
+      return ["http:", "https:"].includes(new URL(address).protocol);
     } catch {
       return false;
     }
@@ -196,8 +210,8 @@ const SvalFeedForm = (() => {
     return btoa(String.fromCharCode(...bytes));
   }
 
-  function isHost(text) {
-    return /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(text);
+  function isHost(host) {
+    return /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host);
   }
 
   return class {
@@ -208,10 +222,18 @@ const SvalFeedForm = (() => {
      * @returns {Element}
      */
     static kindSwitch(doc) {
-      return choice(doc, { class: "sval-nw-kind", "aria-label": "Kind" }, [
-        { value: "group", label: "Group", icon: "folder" },
-        { value: "feed", label: "Satellite Feed", icon: "satellite-feed" },
-      ]);
+      return choice(
+        doc,
+        { class: "sval-nw-kind", "aria-label": text("feeds-kind-label") },
+        [
+          { value: "group", label: text("feeds-kind-group"), icon: "folder" },
+          {
+            value: "feed",
+            label: text("feeds-kind-feed"),
+            icon: "satellite-feed",
+          },
+        ]
+      );
     }
 
     /**
@@ -225,7 +247,7 @@ const SvalFeedForm = (() => {
         doc,
         "p",
         { attrs: { class: "sval-nw-feed-about" } },
-        "A Satellite Feed is a group that fills itself with a tab for each post, pull request or issue it follows. ",
+        text("feeds-about"),
         htmlElement(
           doc,
           "sval-link",
@@ -236,7 +258,7 @@ const SvalFeedForm = (() => {
               )}satellite-feeds`,
             },
           },
-          "Learn more"
+          text("feeds-about-learn-more")
         )
       );
     }
@@ -253,14 +275,14 @@ const SvalFeedForm = (() => {
           doc,
           "sval-select",
           {},
-          ...Object.entries(PRESET_LABELS).map(([value, label]) =>
-            htmlElement(doc, "option", { attrs: { value } }, label)
+          ...Object.entries(PRESET_LABELS).map(([value, id]) =>
+            htmlElement(doc, "option", { attrs: { value } }, text(id))
           ),
           htmlElement(
             doc,
             "option",
             { attrs: { value: CUSTOM } },
-            "Custom search"
+            text("feeds-show-custom")
           )
         );
       return htmlElement(
@@ -269,13 +291,20 @@ const SvalFeedForm = (() => {
         { attrs: { class: "sval-nw-feed" } },
         choice(
           doc,
-          { class: "sval-nw-service", "aria-label": "Service" },
-          SERVICES
+          {
+            class: "sval-nw-service",
+            "aria-label": text("feeds-service-label"),
+          },
+          SERVICES.map(({ value, name, icon }) => ({
+            value,
+            label: name,
+            icon,
+          }))
         ),
         field(
           doc,
           "feed-address",
-          "Feed address",
+          text("feeds-address-label"),
           htmlElement(doc, "sval-field", {
             attrs: {
               type: "url",
@@ -288,7 +317,7 @@ const SvalFeedForm = (() => {
         field(
           doc,
           "feed-server",
-          "Server",
+          text("feeds-server-label"),
           htmlElement(doc, "sval-field", {
             attrs: {
               mono: "",
@@ -297,11 +326,11 @@ const SvalFeedForm = (() => {
             },
           })
         ),
-        field(doc, "feed-show", "Show", presets()),
+        field(doc, "feed-show", text("feeds-show-label"), presets()),
         field(
           doc,
           "feed-type",
-          "Type",
+          text("feeds-type-label"),
           htmlElement(
             doc,
             "sval-select",
@@ -310,15 +339,20 @@ const SvalFeedForm = (() => {
               doc,
               "option",
               { attrs: { value: "pulls" } },
-              "Pull requests"
+              text("feeds-type-pulls")
             ),
-            htmlElement(doc, "option", { attrs: { value: "issues" } }, "Issues")
+            htmlElement(
+              doc,
+              "option",
+              { attrs: { value: "issues" } },
+              text("feeds-type-issues")
+            )
           )
         ),
         field(
           doc,
           "feed-search",
-          "Search",
+          text("feeds-search-label"),
           htmlElement(doc, "sval-field", {
             attrs: {
               mono: "",
@@ -331,7 +365,7 @@ const SvalFeedForm = (() => {
         field(
           doc,
           "feed-token",
-          "Access token",
+          text("feeds-token-label"),
           htmlElement(doc, "sval-field", {
             attrs: {
               type: "password",
@@ -345,22 +379,22 @@ const SvalFeedForm = (() => {
           doc,
           "sval-button",
           { attrs: { class: "sval-nw-feed-token-page" } },
-          "Open the token page"
+          text("feeds-token-page")
         ),
         field(
           doc,
           "feed-every",
-          "Refresh every",
+          text("feeds-every-label"),
           htmlElement(
             doc,
             "sval-select",
             {},
-            ...INTERVALS.map(([minutes, label]) =>
+            ...INTERVALS.map(minutes =>
               htmlElement(
                 doc,
                 "option",
                 { attrs: { value: String(minutes) } },
-                label
+                intervalLabel(minutes)
               )
             )
           )
@@ -384,18 +418,18 @@ const SvalFeedForm = (() => {
           doc,
           "summary",
           { attrs: { class: "sval-dialog-label" } },
-          "User name and password"
+          text("feeds-sign-in-heading")
         ),
         field(
           doc,
           "feed-user",
-          "User name",
+          text("feeds-user-label"),
           htmlElement(doc, "sval-field", { attrs: { autocomplete: "off" } })
         ),
         field(
           doc,
           "feed-password",
-          "Password",
+          text("feeds-password-label"),
           htmlElement(doc, "sval-field", {
             attrs: { type: "password", autocomplete: "off" },
           })
@@ -404,13 +438,13 @@ const SvalFeedForm = (() => {
           doc,
           "p",
           { attrs: { class: "sval-nw-feed-insecure" } },
-          "Sval can’t sign in to a feed whose address starts with http://, because Sval sends a user name and password only over https://."
+          text("feeds-sign-in-insecure")
         ),
         htmlElement(
           doc,
           "sval-button",
           { attrs: { class: "sval-nw-feed-forget" } },
-          "Delete saved sign-in"
+          text("feeds-sign-in-forget")
         )
       );
     }
@@ -444,7 +478,7 @@ const SvalFeedForm = (() => {
                 id: "sval-nw-feed-hide-read-title",
               },
             },
-            "Hide posts after you read them"
+            text("feeds-hide-read")
           )
         )
       );
@@ -533,7 +567,9 @@ const SvalFeedForm = (() => {
       }
       this._input(this.els.every).value = String(source?.every_minutes ?? 30);
       for (const el of [this.els.token, this.els.password]) {
-        this._input(el).placeholder = signedIn ? "Saved on this device" : "";
+        this._input(el).placeholder = signedIn
+          ? text("feeds-secret-saved")
+          : "";
       }
       if (locked) {
         this.els.kind.disabled = true;
@@ -651,30 +687,24 @@ const SvalFeedForm = (() => {
       if (this.service === "rss") {
         const address = feedAddress(this._input(this.els.address).value);
         if (!address) {
-          return refuse(this.els.address, "Type the feed’s address.");
+          return refuse(this.els.address, text("feeds-error-address-missing"));
         }
         if (!isWebAddress(address)) {
-          return refuse(
-            this.els.address,
-            "Type an address that starts with http:// or https://."
-          );
+          return refuse(this.els.address, text("feeds-error-address-scheme"));
         }
         return true;
       }
       if (this.service in SERVERS && !isHost(this._host())) {
-        return refuse(
-          this.els.server,
-          "Type only the server’s name, like codeberg.org."
-        );
+        return refuse(this.els.server, text("feeds-error-server"));
       }
       if (
         this._input(this.els.show).value === CUSTOM &&
         !this._input(this.els.search).value.trim()
       ) {
-        return refuse(this.els.search, "Type a search.");
+        return refuse(this.els.search, text("feeds-error-search"));
       }
       if (!this._signedIn && !this._input(this.els.token).value.trim()) {
-        return refuse(this.els.token, "Paste an access token.");
+        return refuse(this.els.token, text("feeds-error-token"));
       }
       return true;
     }
@@ -791,9 +821,12 @@ const SvalFeedForm = (() => {
       this.els.search.hidden = service === "rss" || !custom;
       this.els.type.hidden = !(service in SERVERS) || !custom;
       this.els.searchNote.hidden = this.els.search.hidden;
-      this.els.searchNote.textContent = SEARCH_NOTES[service] ?? "";
+      this.els.searchNote.textContent =
+        service in SEARCH_NOTES ? text(SEARCH_NOTES[service]) : "";
       this.els.type.querySelector('option[value="pulls"]').textContent =
-        service === "gitlab" ? "Merge requests" : "Pull requests";
+        service === "gitlab"
+          ? text("feeds-type-merge-requests")
+          : text("feeds-type-pulls");
       this.els.token.hidden = service === "rss";
       this.els.tokenPage.hidden = service === "rss";
       this.els.note.hidden = service === "rss";
@@ -810,7 +843,8 @@ const SvalFeedForm = (() => {
             )
           : PRESETS[service][this._input(this.els.show).value];
       }
-      this.els.note.textContent = TOKEN_NOTES[service] ?? "";
+      this.els.note.textContent =
+        service in TOKEN_NOTES ? text(TOKEN_NOTES[service]) : "";
       this._onChange();
     }
   };

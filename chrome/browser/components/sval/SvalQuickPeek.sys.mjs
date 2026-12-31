@@ -62,7 +62,7 @@ const text = textFrom("sval/window.ftl");
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
-  CLEAN_ADDRESS_NAME:
+  cleanAddressName:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
   cleanAddressOf: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
@@ -355,8 +355,8 @@ class QuickPeek {
     const clean = htmlElement(doc, "button", {
       className: "sval-quick-peek-clean",
     });
-    clean.setAttribute("aria-label", lazy.CLEAN_ADDRESS_NAME);
-    describeKey(clean, COPY_CLEAN_ADDRESS_KEY, lazy.CLEAN_ADDRESS_NAME);
+    clean.setAttribute("aria-label", lazy.cleanAddressName());
+    describeKey(clean, COPY_CLEAN_ADDRESS_KEY, lazy.cleanAddressName());
     clean.append(
       htmlElement(doc, "span", { className: "sval-quick-peek-clean-icon" })
     );

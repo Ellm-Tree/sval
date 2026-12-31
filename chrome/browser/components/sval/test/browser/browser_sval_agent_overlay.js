@@ -31,7 +31,11 @@ const { activityText } = ChromeUtils.importESModule(
 const { TOOLS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentToolTable.sys.mjs"
 );
-const did = name => TOOLS.find(tool => tool.name === name).did;
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const agentsText = textFrom("sval/agents.ftl");
+const did = name => agentsText(TOOLS.find(tool => tool.name === name).did);
 const { SvalAgents } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
 );
@@ -67,7 +71,9 @@ add_task(async function the_overlay_says_what_the_agent_is_doing() {
   Assert.equal(status(), activityText(did("scroll_page"), host));
 
   const waiting = call("wait_for_text", { tab, text: "Arrived" });
-  const doing = TOOLS.find(t => t.name === "wait_for_text").activity;
+  const doing = agentsText(
+    TOOLS.find(t => t.name === "wait_for_text").activity
+  );
   await BrowserTestUtils.waitForCondition(
     () => status() === activityText(doing, host),
     "a call that runs says what the agent is doing"

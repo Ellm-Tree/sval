@@ -14,6 +14,7 @@
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   MARKUP_SIDEBAR,
   SIDEBAR_CHANGED,
@@ -25,6 +26,8 @@ import {
   expectSharedNotes,
   sharedNotesIn,
 } from "moz-src:///browser/components/sval/SvalMarkupParent.sys.mjs";
+
+const text = textFrom("sval/markup.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -498,8 +501,8 @@ function buildTab(win) {
     attrs: {
       class: "share",
       type: "button",
-      "aria-label": "Share Markup Notes",
-      title: "Share Markup Notes",
+      "aria-label": text("markup-tab-share"),
+      title: text("markup-tab-share"),
     },
   });
   share.addEventListener("click", () =>
@@ -539,13 +542,15 @@ function drawTab(win, tab) {
   const n = SvalMarkupParent.of(browser)?.markup.length ?? 0;
   tab.hidden = n === 0;
   const count = tab.querySelector(".count");
-  count.textContent = `${n} ${n === 1 ? "Markup Note" : "Markup Notes"}`;
+  count.textContent = text("markup-tab-count", { count: n });
   count.dataset.count = String(n);
   count.setAttribute("aria-pressed", String(SvalMarkupUI.isOn(browser)));
   const shown = Services.prefs.getBoolPref(SHOWN_PREF, true);
   const opened = Services.prefs.getBoolPref(OPEN_PREF, false);
   const open = tab.querySelector(".open-all");
-  const openLabel = opened ? "Close All Markup Notes" : "Open All Markup Notes";
+  const openLabel = text(
+    opened ? "markup-tab-close-all" : "markup-tab-open-all"
+  );
   open.setAttribute("aria-pressed", String(opened));
   open.setAttribute("aria-label", openLabel);
   open.setAttribute("title", openLabel);
@@ -556,7 +561,7 @@ function drawTab(win, tab) {
     browser
   )?.markup.some(note => !note.fromLink);
   const eye = tab.querySelector(".shown");
-  const label = shown ? "Hide Markup Notes" : "Show Markup Notes";
+  const label = text(shown ? "markup-tab-hide" : "markup-tab-show");
   eye.setAttribute("aria-pressed", String(shown));
   eye.setAttribute("aria-label", label);
   eye.setAttribute("title", label);
@@ -647,10 +652,10 @@ async function saveAs(browser, file) {
   );
   picker.init(
     browser.documentGlobal.browsingContext,
-    "Save Markup Notes as a File",
+    text("markup-save-file-title"),
     Ci.nsIFilePicker.modeSave
   );
-  picker.appendFilter("Sval Markup Notes", `*.${FILE_EXTENSION}`);
+  picker.appendFilter(text("markup-save-file-kind"), `*.${FILE_EXTENSION}`);
   picker.defaultString = `${fileNameOf(browser.contentTitle)}.${FILE_EXTENSION}`;
   const result = await new Promise(resolve => picker.open(resolve));
   if (
@@ -665,7 +670,8 @@ async function saveAs(browser, file) {
  * @param {string} title A page's title.
  * @returns {string} The name of a file of the page's notes: the title, at
  *   most 100 characters of it and without the characters a file system
- *   refuses, then " - Markup Notes"; "Markup Notes" for no title.
+ *   refuses, in `markup-file-name`; `markup-file-name-untitled` for no
+ *   title.
  */
 function fileNameOf(title) {
   const name = String(title ?? "")
@@ -673,7 +679,9 @@ function fileNameOf(title) {
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
     .trim()
     .slice(0, 100);
-  return name ? `${name} - Markup Notes` : "Markup Notes";
+  return name
+    ? text("markup-file-name", { title: name })
+    : text("markup-file-name-untitled");
 }
 
 function tellPage(browser) {

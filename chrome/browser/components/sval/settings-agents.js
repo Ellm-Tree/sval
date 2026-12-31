@@ -21,10 +21,14 @@
 "use strict";
 
 {
-  const { counted, prefSetting, profilePanel } = window.SvalSettingsHelpers;
+  const { prefSetting, profilePanel } = window.SvalSettingsHelpers;
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/agents.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     APPROVAL_WAIT_PREF:
@@ -75,25 +79,31 @@
 
   /** How long an agent waits for the user's answer, in seconds. */
   const WAITS = [
-    ["300", "5 minutes"],
-    ["900", "15 minutes"],
-    ["1800", "30 minutes"],
-    ["3600", "1 hour"],
-    ["14400", "4 hours"],
-    ["43200", "12 hours"],
+    ["300", text("agents-wait-minutes", { count: 5 })],
+    ["900", text("agents-wait-minutes", { count: 15 })],
+    ["1800", text("agents-wait-minutes", { count: 30 })],
+    ["3600", text("agents-wait-hours", { count: 1 })],
+    ["14400", text("agents-wait-hours", { count: 4 })],
+    ["43200", text("agents-wait-hours", { count: 12 })],
   ];
 
   /** How long an unused agent Workspace is kept, in days; 0 keeps it. */
   const RETENTIONS = [
-    ["7", "After 7 days"],
-    ["30", "After 30 days"],
-    ["90", "After 90 days"],
-    ["0", "Never"],
+    ["7", text("agents-retention-days", { count: 7 })],
+    ["30", text("agents-retention-days", { count: 30 })],
+    ["90", text("agents-retention-days", { count: 90 })],
+    ["0", text("agents-retention-never")],
   ];
 
-  /** What the site tools switch says under its label. */
-  const PAGE_TOOLS_WORDS =
-    "A site can offer AI agents actions such as search or add to cart.";
+  /**
+   * What changes an AI app's entry: the button's text, and its name with
+   * the app's.
+   */
+  const CLIENT_ACTIONS = {
+    connect: ["agents-client-connect", "agents-client-connect-label"],
+    disconnect: ["agents-client-disconnect", "agents-client-disconnect-label"],
+    fix: ["agents-client-fix", "agents-client-fix-label"],
+  };
 
   /**
    * Why agent access is switched on with nothing listening, by
@@ -107,11 +117,11 @@
       case null:
         return "";
       case "agents-file":
-        return "Agent access couldn't start: Sval can't read its list of paired agents.";
+        return text("agents-problem-file");
       case "agent-directory":
-        return "Agent access couldn't start: Sval can't make its agents folder private.";
+        return text("agents-problem-directory");
       default:
-        return "Agent access couldn't start.";
+        return text("agents-problem");
     }
   }
 
@@ -167,7 +177,7 @@
         ...config,
         controlAttrs: {
           ...config.controlAttrs,
-          ".error": typed === null ? "" : "Enter a whole number from 1 to 100.",
+          ".error": typed === null ? "" : text("agents-polite-rate-error"),
         },
       }),
       visible: () => !Services.prefs.prefIsLocked(lazy.POLITE_RATE_PREF),
@@ -224,7 +234,7 @@
                 ...config,
                 controlAttrs: {
                   ...config.controlAttrs,
-                  description: `${PAGE_TOOLS_WORDS} Turn on agent access to change this setting.`,
+                  description: text("agents-page-tools-description-off"),
                 },
               },
       });
@@ -249,7 +259,7 @@
           headingLevel: 2,
           icon: "agents",
           controlAttrs: {
-            label: "Agent access",
+            label: text("agents-access-heading"),
             searchkeywords: "ai agents mcp automation access",
           },
           items: [
@@ -257,7 +267,7 @@
               id: "svalAgentsEnabled",
               controlAttrs: {
                 id: "sval-agents-enabled",
-                label: "Let AI agents use Sval",
+                label: text("agents-access-switch"),
               },
               items: [
                 // Whether access is on and how many agents are paired, or why
@@ -270,8 +280,8 @@
                   id: "svalPageTools",
                   controlAttrs: {
                     id: "sval-page-tools-enabled",
-                    label: "Let sites offer tools to agents",
-                    description: PAGE_TOOLS_WORDS,
+                    label: text("agents-page-tools-switch"),
+                    description: text("agents-page-tools-description"),
                   },
                 },
                 // Tailscale access (tailnet agents spec §6): its status and
@@ -282,7 +292,7 @@
                     "chrome://browser/content/sval/tailnet/tailscale.svg",
                   controlAttrs: {
                     id: "sval-tailnet-switch",
-                    label: "Let AI agents on your tailnet use Sval",
+                    label: text("agents-tailnet-switch"),
                     searchkeywords: "tailscale tailnet remote server",
                   },
                   items: [
@@ -302,7 +312,7 @@
           headingLevel: 2,
           icon: "performance",
           controlAttrs: {
-            label: "Limits for every agent",
+            label: text("agents-limits-heading"),
             searchkeywords: "agents polite speed wait answer delete workspaces",
           },
           items: [
@@ -313,9 +323,8 @@
               control: "moz-input-number",
               controlAttrs: {
                 id: "sval-agents-polite-rate",
-                label: "Speed limit for polite agents",
-                description:
-                  "While Be polite is checked on an agent's overlay, the agent takes at most this many actions per second on one site.",
+                label: text("agents-polite-rate-label"),
+                description: text("agents-polite-rate-description"),
                 min: "1",
                 max: "100",
                 step: "1",
@@ -328,9 +337,8 @@
               control: "sval-select",
               controlAttrs: {
                 id: "sval-agents-wait",
-                label: "How long agents wait for your answer",
-                description:
-                  "When an agent asks to do something, Sval shows a prompt and the agent waits this long for your answer.",
+                label: text("agents-wait-label"),
+                description: text("agents-wait-description"),
               },
               options: optionsOf(WAITS),
             },
@@ -339,9 +347,8 @@
               control: "sval-select",
               controlAttrs: {
                 id: "sval-agents-retention",
-                label: "Delete unused agent Workspaces",
-                description:
-                  "When no session has used an agent's Workspace for this long, Sval deletes the Workspace and the tabs in the Workspace.",
+                label: text("agents-retention-label"),
+                description: text("agents-retention-description"),
               },
               options: optionsOf(RETENTIONS),
             },
@@ -353,7 +360,7 @@
           headingLevel: 2,
           icon: "command",
           controlAttrs: {
-            label: "WebDriver",
+            label: text("agents-webdriver-heading"),
             searchkeywords: "webdriver automation cookies logins",
           },
           items: [
@@ -361,9 +368,8 @@
               id: "svalWebDriverCookies",
               controlAttrs: {
                 id: "sval-webdriver-cookies",
-                label: "Let WebDriver use your Workspaces' cookies",
-                description:
-                  "Sval gives the tabs WebDriver opens a separate Workspace with separate cookies. With this setting on, WebDriver scripts get your logins.",
+                label: text("agents-webdriver-cookies-switch"),
+                description: text("agents-webdriver-cookies-description"),
               },
             },
           ],
@@ -383,29 +389,13 @@
         agentsOff: byId("sval-agents-off"),
         agentsLoading: byId("sval-agents-loading"),
         agentsEmpty: this._emptyState(
-          "No agents paired yet",
-          "Agents you pair show in this list."
+          text("agents-list-empty-title"),
+          text("agents-list-empty-body")
         ),
         agentsMessage: this._statusLine({ id: "sval-agents-message" }),
         agentsList: byId("sval-agents-list"),
         clientsList: byId("sval-agent-clients-list"),
-        clientsGnome: this._notice(
-          "note",
-          {},
-          htmlElement(
-            document,
-            "p",
-            {},
-            "GNOME brings every new window to the front, so when an AI app starts Sval, Sval opens over the window you're in. To keep Sval behind the window you're in, run ",
-            htmlElement(
-              document,
-              "code",
-              {},
-              "gsettings set org.gnome.desktop.wm.preferences focus-new-windows strict"
-            ),
-            "."
-          )
-        ),
+        clientsGnome: this._gnomeNote(),
         clientsMessage: this._statusLine({ id: "sval-agent-clients-message" }),
         clientsPath: byId("sval-agent-clients-path"),
         clientsJson: byId("sval-agent-clients-json"),
@@ -461,6 +451,32 @@
         lazy.SvalAgents.store
       ).length;
       this._drawClients();
+    },
+
+    /**
+     * The note about windows on GNOME: one sentence, with the command it
+     * names as code.
+     *
+     * @returns {Element}
+     */
+    _gnomeNote() {
+      const command =
+        "gsettings set org.gnome.desktop.wm.preferences focus-new-windows strict";
+      const [before, after] = text("agents-clients-gnome", { command }).split(
+        command
+      );
+      return this._notice(
+        "note",
+        {},
+        htmlElement(
+          document,
+          "p",
+          {},
+          before,
+          htmlElement(document, "code", {}, command),
+          after
+        )
+      );
     },
 
     /**
@@ -542,12 +558,11 @@
      */
     _clientRow(client) {
       const words = {
-        none: "Not connected.",
-        connected: "Connected.",
-        changed: "This app has a Sval entry you changed. Connect replaces it.",
-        moved: "This app points to a Sval that has moved. Connect updates it.",
-        broken:
-          "This app points to a Sval that isn't on this computer. Fix points it to this Sval.",
+        none: text("agents-client-none"),
+        connected: text("agents-client-connected"),
+        changed: text("agents-client-changed"),
+        moved: text("agents-client-moved"),
+        broken: text("agents-client-broken"),
       };
       let note = words[client.state];
       let state = client.state;
@@ -555,11 +570,10 @@
       if (reading) {
         note = "";
       } else if (!client.available) {
-        note = "Not found on this computer.";
+        note = text("agents-client-missing");
         state = "missing";
       } else if (client.problem) {
-        note =
-          "Sval can't read this app's settings, so it leaves them as they are.";
+        note = text("agents-client-unreadable");
         state = "unreadable";
       }
       const row = htmlElement(
@@ -582,10 +596,11 @@
       );
       if (!reading && client.available && !client.problem) {
         const connected = client.state === "connected";
-        let word = connected ? "Disconnect" : "Connect";
+        let action = connected ? "disconnect" : "connect";
         if (client.state === "broken") {
-          word = "Fix";
+          action = "fix";
         }
+        const [word, named] = CLIENT_ACTIONS[action];
         const button = htmlElement(
           document,
           "sval-button",
@@ -594,9 +609,11 @@
             type: connected ? "secondary" : "primary",
             size: "small",
             dataset: { svalKey: `client:${client.id}` },
-            attrs: { "aria-label": `${word} ${client.label}` },
+            attrs: {
+              "aria-label": text(named, { app: client.label }),
+            },
           },
-          word
+          text(word)
         );
         button.addEventListener("click", () =>
           this._changeClient(client, connected ? "disconnect" : "connect")
@@ -645,9 +662,11 @@
         await lazy.SvalAgentClients[action](client.id);
         this._sayClients(
           `${action}ed`,
-          action === "connect"
-            ? `${client.label} is connected. ${client.restart} to use Sval.`
-            : `${client.label} is disconnected. ${client.restart} to stop it from using Sval.`
+          text(
+            action === "connect"
+              ? client.saysConnected
+              : client.saysDisconnected
+          )
         );
       } catch (err) {
         lazy.SvalLog.warn(
@@ -655,7 +674,7 @@
         );
         this._sayClients(
           "not-changed",
-          `Sval couldn't change ${client.label}'s settings. Use the path or JSON below to add Sval by hand.`
+          text("agents-client-not-changed", { app: client.label })
         );
       }
       await this._drawClients();
@@ -673,12 +692,12 @@
         Cc["@mozilla.org/widget/clipboardhelper;1"]
           .getService(Ci.nsIClipboardHelper)
           .copyString(field.value);
-        button.showDone("Copied");
+        button.showDone(text("agents-copied"));
       } catch (err) {
         lazy.SvalLog.warn(
           `copying sval-mcp's configuration failed: ${lazy.SvalLog.errorName(err)}`
         );
-        this._sayClients("not-copied", "Couldn't copy. The text is selected.");
+        this._sayClients("not-copied", text("agents-copy-failed"));
         field.focus();
         field.select();
       }
@@ -700,17 +719,13 @@
       if (problem) {
         this._sayAgentsStatus(status, "problem", agentsProblemText(problem));
       } else if (!enabled) {
-        this._sayAgentsStatus(
-          status,
-          "off",
-          "No AI agent can connect to Sval."
-        );
+        this._sayAgentsStatus(status, "off", text("agents-status-off"));
       } else {
-        let words = "On.";
+        let words = text("agents-status-on");
         if (store) {
           words = agents.length
-            ? `On. ${counted(agents.length, "agent")} paired.`
-            : "On. No agents paired yet.";
+            ? text("agents-status-on-paired", { count: agents.length })
+            : text("agents-status-on-none");
         }
         this._sayAgentsStatus(status, "on", words);
       }
@@ -782,7 +797,7 @@
     _initAgentPage() {
       const head = this._subPageHead({
         id: "sval-agent",
-        back: "Agents",
+        back: text("agents-page-back"),
         onBack: () => this._backToAgents(),
       });
       this._els.agentPage.prepend(head);
@@ -860,7 +875,7 @@
       els.agentPage.hidden = false;
       els.agentPage.closest(".sval-settings-pane").dataset.subPage = "";
       document.querySelector("title").removeAttribute("data-l10n-id");
-      document.title = `${agent.label} · Settings`;
+      document.title = text("agents-page-title", { agent: agent.label });
       this._redrawAgents();
       els.agentTitle.focus({ preventScroll: true });
       els.agentPage.scrollIntoView({ block: "start" });
@@ -963,7 +978,7 @@
         document,
         "sval-button",
         { type: "danger", dataset: { svalKey: `page-unpair:${id}` } },
-        `Unpair ${agent.label}`
+        text("agents-page-unpair", { agent: agent.label })
       );
       unpair.addEventListener("click", () => this.askToUnpair(agent));
       this._keepFocus(els.agentCards, () =>
@@ -973,7 +988,7 @@
             "section",
             {
               className: "sval-card sval-site-card",
-              attrs: { "aria-label": "Permissions" },
+              attrs: { "aria-label": text("agents-page-permissions") },
             },
             this._agentEditor(agent, policies[at])
           ),
@@ -982,13 +997,13 @@
             "section",
             {
               className: "sval-card sval-site-card",
-              attrs: { "aria-label": "Unpair" },
+              attrs: { "aria-label": text("agents-page-unpair-section") },
             },
             htmlElement(
               document,
               "p",
               { className: "sval-note" },
-              "Unpairing disconnects the agent and deletes its permissions."
+              text("agents-page-unpair-note")
             ),
             unpair
           )
@@ -1019,7 +1034,7 @@
         const color =
           item.color && !item.agent ? lazy.SvalColor.markOf(item.color) : null;
         workspaces[item.id] = {
-          name: item.name || "Untitled Workspace",
+          name: item.name || text("agents-workspace-untitled"),
           color,
         };
       }
@@ -1044,17 +1059,16 @@
       const workspaces = this._agentWorkspaces();
       const held = agent.workspaces.filter(w => workspaces[w.workspaceId]);
       const { ok, checked } = await this._confirm({
-        title: `Unpair ${agent.label}?`,
-        body: `${agent.label} disconnects now, and Sval deletes its permissions. To use Sval again, it has to pair again.`,
-        ok: "Unpair",
+        title: text("agents-unpair-title", { agent: agent.label }),
+        body: text("agents-unpair-body", { agent: agent.label }),
+        ok: text("agents-unpair-ok"),
         tone: "danger",
         state: UNPAIR_STATE,
         checkbox: held.length
           ? {
-              label:
-                held.length === 1
-                  ? "Also delete this agent's Workspace and the Workspace's tabs"
-                  : `Also delete this agent's ${held.length} Workspaces and the Workspaces' tabs`,
+              label: text("agents-unpair-delete-workspaces", {
+                count: held.length,
+              }),
               checked: true,
             }
           : null,
@@ -1064,7 +1078,9 @@
       }
       const deleteWorkspaces = !!held.length && checked;
       if (await lazy.SvalAgents.unpair(agent.agentId, { deleteWorkspaces })) {
-        this._agentView.listMsg = `Unpaired ${agent.label}. Its connection is closed.`;
+        this._agentView.listMsg = text("agents-unpaired", {
+          agent: agent.label,
+        });
         this._agentView.recent.delete(agent.agentId);
       }
       this._describeAgents();

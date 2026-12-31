@@ -151,6 +151,9 @@ import {
   POLITE_RATE_PREF,
   setPolite,
 } from "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/agents.ftl");
 
 const lazy = {};
 
@@ -931,7 +934,9 @@ export class AgentWindowMarking {
    */
   #asked() {
     const asked = handedOverMessage(this.#workspaceId());
-    return asked ? `${this.#label} is waiting for you: ${asked}` : null;
+    return asked
+      ? text("agents-overlay-waiting", { agent: this.#label, asked })
+      : null;
   }
 
   /**
@@ -1100,11 +1105,11 @@ export class AgentWindowMarking {
     bar ??= this.#makeBar(container, stack);
     this.#setText(
       bar.querySelector(".sval-agent-give-text"),
-      `Give Workspace back to ${this.#label}`
+      text("agents-bar-give-back", { agent: this.#label })
     );
     const asked = this.#asked();
     const said = bar.querySelector(".sval-agent-text");
-    this.#setText(said, asked ?? "You control this Workspace.");
+    this.#setText(said, asked ?? text("agents-bar-you-control"));
     said.title = asked ? said.textContent : "";
     bar.toggleAttribute("data-handed", !!asked);
 
@@ -1141,26 +1146,27 @@ export class AgentWindowMarking {
     const up = !!this.#label && !!tab && !this.#held();
     if (up) {
       this.#overlay ??= this.#makeOverlay();
-      const text = this.#overlay.querySelector(".sval-agent-text");
+      const said = this.#overlay.querySelector(".sval-agent-text");
       const stopped = this.#stopped();
       // A stopped agent waits for no one until the user lets it go on.
       const asked = stopped ? null : this.#asked();
+      const agent = this.#label;
       this.#setText(
-        text,
+        said,
         stopped
-          ? `You stopped ${this.#label}`
-          : (asked ?? `${this.#label} is controlling this Workspace`)
+          ? text("agents-overlay-stopped", { agent })
+          : (asked ?? text("agents-overlay-controlling", { agent }))
       );
       if (stopped) {
-        text.dataset.state = "stopped";
+        said.dataset.state = "stopped";
       } else if (asked) {
         // Focus stays on the card, whose name a screen reader has read.
-        if (text.dataset.state !== "handed") {
+        if (said.dataset.state !== "handed") {
           this.#announce(asked, "handed");
         }
-        text.dataset.state = "handed";
+        said.dataset.state = "handed";
       } else {
-        delete text.dataset.state;
+        delete said.dataset.state;
       }
       this.#showStop(stopped);
       this.#showActivity();
@@ -1360,7 +1366,7 @@ export class AgentWindowMarking {
     polite.dataset.rate = rate;
     this.#setText(
       polite.querySelector(".sval-agent-polite-text"),
-      `Be polite: at most ${rate === 1 ? "1 action" : `${rate} actions`} a second on each site`
+      text("agents-overlay-polite", { rate })
     );
   }
 
@@ -1413,8 +1419,14 @@ export class AgentWindowMarking {
     const card = this.#card();
     const stop = card.querySelector(".sval-agent-stop");
     const resume = card.querySelector(".sval-agent-resume");
-    stop.setAttribute("aria-label", `Stop ${this.#label}`);
-    resume.setAttribute("aria-label", `Resume ${this.#label}`);
+    stop.setAttribute(
+      "aria-label",
+      text("agents-overlay-stop-label", { agent: this.#label })
+    );
+    resume.setAttribute(
+      "aria-label",
+      text("agents-overlay-resume-label", { agent: this.#label })
+    );
     card.dataset.stopped = String(stopped);
     if (stop.hidden === stopped) {
       return;
@@ -1429,11 +1441,11 @@ export class AgentWindowMarking {
 
   /**
    * @param {Element} el
-   * @param {string} text
+   * @param {string} words
    */
-  #setText(el, text) {
-    if (el.textContent !== text) {
-      el.textContent = text;
+  #setText(el, words) {
+    if (el.textContent !== words) {
+      el.textContent = words;
     }
   }
 
@@ -1459,18 +1471,17 @@ export class AgentWindowMarking {
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-modal", "true");
     card.tabIndex = -1;
-    const text = htmlElement(this.#win.document, "span", {
+    const said = htmlElement(this.#win.document, "span", {
       className: "sval-agent-text",
     });
-    text.id = `sval-agent-text-${++nextId}`;
-    card.setAttribute("aria-labelledby", text.id);
+    said.id = `sval-agent-text-${++nextId}`;
+    card.setAttribute("aria-labelledby", said.id);
     const take = htmlElement(this.#win.document, "button", {
       className: "sval-agent-take",
     });
     take.id = `sval-agent-take-${nextId}`;
-    take.textContent = "Take control";
-    take.title =
-      "Pause the agent and use this Workspace yourself. Give it back to the agent when you're done.";
+    take.textContent = text("agents-overlay-take");
+    take.title = text("agents-overlay-take-tooltip");
     card.setAttribute("aria-describedby", take.id);
     // `click` comes from a press of the mouse, or from Enter or Space on the
     // focused button, and from nothing else.
@@ -1478,15 +1489,14 @@ export class AgentWindowMarking {
     const stop = htmlElement(this.#win.document, "button", {
       className: "sval-agent-stop",
     });
-    stop.textContent = "Stop agent";
-    stop.title =
-      "Stop the agent and end what it's doing. It can't act again until you press Resume.";
+    stop.textContent = text("agents-overlay-stop");
+    stop.title = text("agents-overlay-stop-tooltip");
     stop.addEventListener("click", () => this.#setStopped(true));
     const resume = htmlElement(this.#win.document, "button", {
       className: "sval-agent-resume",
     });
-    resume.textContent = "Resume";
-    resume.title = "Let the agent act in this Workspace again.";
+    resume.textContent = text("agents-overlay-resume");
+    resume.title = text("agents-overlay-resume-tooltip");
     resume.hidden = true;
     resume.addEventListener("click", () => this.#setStopped(false));
     const challenge = htmlElement(this.#win.document, "p", {
@@ -1528,7 +1538,7 @@ export class AgentWindowMarking {
     const copy = htmlElement(this.#win.document, "div", {
       className: "sval-agent-copy",
     });
-    copy.append(text, status, challenge);
+    copy.append(said, status, challenge);
     const label = htmlElement(this.#win.document, "div", {
       className: "sval-agent-label",
     });
@@ -1557,7 +1567,7 @@ export class AgentWindowMarking {
   #take() {
     holdWorkspace(this.#workspaceId(), true);
     this.#announce(
-      `You control this Workspace. Give Workspace back to ${this.#label} is above the page.`,
+      text("agents-bar-you-control-said", { agent: this.#label }),
       "user"
     );
     lazy.SvalTabBrowser.of(this.#win).selectedBrowser.focus();
@@ -1573,9 +1583,12 @@ export class AgentWindowMarking {
   #setStopped(stopped) {
     stopWorkspace(this.#workspaceId(), stopped);
     this.#announce(
-      stopped
-        ? `You stopped ${this.#label}. It can't act until you press Resume.`
-        : `${this.#label} is controlling this Workspace.`,
+      text(
+        stopped
+          ? "agents-overlay-stopped-said"
+          : "agents-overlay-controlling-said",
+        { agent: this.#label }
+      ),
       stopped ? "stopped" : "agent"
     );
   }
@@ -1597,7 +1610,10 @@ export class AgentWindowMarking {
       return;
     }
     closeSettings(workspaceId);
-    this.#announce(`${this.#label} is controlling this Workspace.`, "agent");
+    this.#announce(
+      text("agents-overlay-controlling-said", { agent: this.#label }),
+      "agent"
+    );
     this.#focusCard();
   }
 
@@ -1612,12 +1628,12 @@ export class AgentWindowMarking {
       className: "sval-agent-bar",
     });
     bar.setAttribute("role", "group");
-    const text = htmlElement(this.#win.document, "span", {
+    const said = htmlElement(this.#win.document, "span", {
       className: "sval-agent-text",
     });
-    text.id = `sval-agent-text-${++nextId}`;
-    text.textContent = "You control this Workspace.";
-    bar.setAttribute("aria-labelledby", text.id);
+    said.id = `sval-agent-text-${++nextId}`;
+    said.textContent = text("agents-bar-you-control");
+    bar.setAttribute("aria-labelledby", said.id);
     const give = htmlElement(this.#win.document, "button", {
       className: "sval-agent-give",
     });
@@ -1627,20 +1643,20 @@ export class AgentWindowMarking {
       })
     );
     give.addEventListener("click", () => this.giveBack());
-    bar.append(this.#robot(), text, give);
+    bar.append(this.#robot(), said, give);
     container.insertBefore(bar, stack);
     return bar;
   }
 
   /**
-   * Says `text` through the window's live region, so a screen reader hears
+   * Says `words` through the window's live region, so a screen reader hears
    * that control changed hands even though focus moves on to the page.
    *
-   * @param {string} text
+   * @param {string} words
    * @param {"user"|"agent"|"challenge"|"stopped"|"handed"} state What it says,
    *   set on the region as `data-state`.
    */
-  #announce(text, state) {
+  #announce(words, state) {
     if (!this.#announcer) {
       this.#announcer = htmlElement(this.#win.document, "div", {
         className: "sval-agent-announcer",
@@ -1648,7 +1664,7 @@ export class AgentWindowMarking {
       this.#announcer.setAttribute("role", "status");
       this.#win.document.body.append(this.#announcer);
     }
-    this.#announcer.textContent = text;
+    this.#announcer.textContent = words;
     this.#announcer.dataset.state = state;
   }
 }

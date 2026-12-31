@@ -18,6 +18,11 @@
     "moz-src:///browser/components/sval/SvalBatterySaver.sys.mjs"
   );
 
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
+
   const GROUP_ID = "svalPerformance";
   const SETTING_ID = "svalBatterySaverMode";
   const HW_SETTING_ID = "svalHardwareAcceleration";
@@ -43,26 +48,34 @@
           headingLevel: 2,
           icon: "performance",
           controlAttrs: {
-            label: "Battery and performance",
-            searchkeywords:
-              "battery saver power energy plugged unplugged performance hardware acceleration",
+            label: text("settings-battery-label"),
+            searchkeywords: text("settings-battery-keywords"),
           },
           items: [
             {
               id: SETTING_ID,
               control: "sval-choice",
               controlAttrs: {
-                label: "Turn on Battery Saver",
-                description:
-                  "Battery Saver makes your battery last longer. While Battery Saver is on, Sval draws fewer frames on a fast screen, slows tabs in the background, and puts a Workspace to sleep 30 minutes after you leave it.",
+                label: text("settings-battery-saver-label"),
+                description: text("settings-battery-saver-description"),
               },
               options: [
                 {
                   value: "unplugged",
-                  controlAttrs: { label: "When your computer is on battery" },
+                  controlAttrs: {
+                    label: text("settings-battery-saver-unplugged"),
+                  },
                 },
-                { value: "always", controlAttrs: { label: "Always" } },
-                { value: "never", controlAttrs: { label: "Never" } },
+                {
+                  value: "always",
+                  controlAttrs: {
+                    label: text("settings-battery-saver-always"),
+                  },
+                },
+                {
+                  value: "never",
+                  controlAttrs: { label: text("settings-battery-saver-never") },
+                },
               ],
             },
             // Firefox's switch for its recommended settings only shows or
@@ -70,9 +83,8 @@
             {
               id: HW_SETTING_ID,
               controlAttrs: {
-                label: "Use hardware acceleration",
-                description:
-                  "Sval draws pages and video with your computer's graphics chip. If pages look wrong or video stutters, turn hardware acceleration off and restart Sval.",
+                label: text("settings-battery-acceleration-label"),
+                description: text("settings-battery-acceleration-description"),
               },
             },
           ],

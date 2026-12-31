@@ -17,6 +17,10 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
@@ -72,7 +76,8 @@
             document,
             "sval-choice-option",
             { value: key },
-            SvalPasswordManager.managerFor(key)?.name ?? "None of these"
+            SvalPasswordManager.managerFor(key)?.name ??
+              text("settings-passwords-none")
           )
         )
       );
@@ -116,7 +121,9 @@
         : "save";
       ui._setText(
         this._els.passwordManagerSave,
-        installs ? "Add extension" : "Save"
+        installs
+          ? text("settings-passwords-add-extension")
+          : text("settings-passwords-save")
       );
       this._els.passwordManagerSave.disabled =
         this._els.passwordManager.hasAttribute("data-saving") ||
@@ -139,20 +146,20 @@
       ui._say(
         status,
         SvalPasswordManager.managerFor(key)
-          ? "Adding the password manager's extension…"
+          ? text("settings-passwords-adding")
           : ""
       );
       let said;
       try {
         const result = await SvalPasswordManager.choose(key);
         said = result?.failed
-          ? "Couldn't install it. Sval tries again the next time it starts."
-          : "Saved.";
+          ? text("settings-passwords-install-failed")
+          : text("settings-passwords-saved");
       } catch (err) {
         lazy.SvalLog.warn(
           `the password manager was not set: ${lazy.SvalLog.errorName(err)}`
         );
-        said = "Couldn't change the password manager.";
+        said = text("settings-passwords-failed");
       }
       group.removeAttribute("data-saving");
       ui._say(status, said);

@@ -23,6 +23,9 @@ import {
   HTML_NS,
   htmlElement,
 } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/extensions.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -143,14 +146,14 @@ function backRow(doc) {
     id: "sval-addons-nav",
     className: "sval-addons-nav",
   });
-  nav.setAttribute("aria-label", "Breadcrumb");
+  nav.setAttribute("aria-label", text("extensions-addons-nav-label"));
   const back = htmlElement(doc, "button", {
     id: "sval-addons-back",
     className: "sval-addons-back",
     type: "button",
-    title: "Back to Settings",
+    title: text("extensions-addons-back"),
   });
-  back.setAttribute("aria-label", "Back to Settings");
+  back.setAttribute("aria-label", text("extensions-addons-back"));
   back.append(
     htmlElement(doc, "span", { className: "sval-addons-back-glyph" })
   );
@@ -158,7 +161,7 @@ function backRow(doc) {
   const crumb = htmlElement(doc, "a", {
     id: "sval-addons-crumb",
     href: SETTINGS_URL,
-    textContent: "Settings",
+    textContent: text("extensions-addons-crumb"),
   });
   const separator = htmlElement(doc, "span", { textContent: "›" });
   separator.setAttribute("aria-hidden", "true");
@@ -177,8 +180,7 @@ function sourceNote(doc) {
   return Object.assign(doc.createElementNS(HTML_NS, "p"), {
     id: "sval-addons-source",
     className: "sval-addons-source",
-    textContent:
-      "Sval uses Mozilla's add-on catalog, so finding or installing an add-on opens addons.mozilla.org.",
+    textContent: text("extensions-addons-source"),
   });
 }
 

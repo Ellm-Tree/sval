@@ -10,6 +10,10 @@
 const { SvalKagiPrivacyPass } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKagiPrivacyPass.sys.mjs"
 );
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/settings.ftl");
 
 const until = SvalKagiPrivacyPass.outUntil();
 if (until > Date.now()) {
@@ -17,6 +21,8 @@ if (until > Date.now()) {
     month: "long",
     day: "numeric",
   });
-  document.getElementById("sval-kagi-tokens-reset").textContent =
-    `Private windows sign in to Kagi with Privacy Pass, and Kagi allows a set number each month. They reset on ${date}.`;
+  document.getElementById("sval-kagi-tokens-reset").textContent = text(
+    "settings-kagi-tokens-reset",
+    { date }
+  );
 }

@@ -25,6 +25,10 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings-sites.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     MEDIA_CHOICES:
@@ -207,9 +211,8 @@
           headingLevel: 2,
           icon: "site-settings",
           controlAttrs: {
-            label: "Defaults for every site",
-            description:
-              "A site follows these defaults until you make a choice for the site.",
+            label: text("settings-sites-defaults-heading"),
+            description: text("settings-sites-defaults-description"),
             searchkeywords:
               "permissions javascript autoplay video audio camera microphone location notifications pop-ups popups",
           },
@@ -218,16 +221,17 @@
               id: "svalSiteJavascript",
               control: "sval-switch",
               controlAttrs: {
-                label: "Run JavaScript on every site",
-                description:
-                  "The JavaScript button next to the address bar turns JavaScript on or off for one site.",
+                label: text("settings-sites-defaults-javascript"),
+                description: text(
+                  "settings-sites-defaults-javascript-description"
+                ),
               },
             },
             {
               id: "svalSiteMedia",
               control: "sval-choice",
               controlAttrs: {
-                label: "Video and audio that starts on its own",
+                label: text("settings-sites-defaults-media"),
                 look: "segments",
               },
               options: lazy.MEDIA_CHOICES.map(([value, label]) => ({
@@ -238,7 +242,9 @@
             {
               id: "svalSitePermissionDefaults",
               control: "moz-fieldset",
-              controlAttrs: { label: "Permissions" },
+              controlAttrs: {
+                label: text("settings-sites-defaults-permissions"),
+              },
               items: PERMISSIONS.map(({ type }) => ({
                 id: settingOf(type),
                 control: "sval-permission-default",

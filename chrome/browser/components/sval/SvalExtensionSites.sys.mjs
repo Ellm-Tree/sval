@@ -21,6 +21,10 @@
  * Workspaces it is available in (`SvalExtensionWorkspaces.policyEntries`).
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/extensions.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -350,8 +354,11 @@ export const SvalExtensionSites = {
       return null;
     }
     return wrapper.svalWorkspaceBlocked
-      ? `${extension.name} isn't available in this Workspace`
-      : `${extension.name} is turned off on ${wrapper.svalBlockedHost}`;
+      ? text("extensions-off-in-workspace", { name: extension.name })
+      : text("extensions-off-on-site", {
+          name: extension.name,
+          site: wrapper.svalBlockedHost,
+        });
   },
 
   /**

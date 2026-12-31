@@ -16,10 +16,13 @@
 "use strict";
 
 {
-  const { counted } = window.SvalSettingsHelpers;
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/agents.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     SvalAgents: "moz-src:///browser/components/sval/SvalAgents.sys.mjs",
@@ -93,32 +96,37 @@
   const siteOfRule = name => lazy.scopeOfName(name)?.site ?? name;
 
   /** What each Ask, Allow or Deny answer reads as. */
-  const ANSWER_LABELS = { ask: "Ask", allow: "Allow", deny: "Deny" };
+  const ANSWER_LABELS = {
+    ask: text("agents-setting-ask"),
+    allow: text("agents-setting-allow"),
+    deny: text("agents-setting-deny"),
+  };
 
   /**
    * The two settings of what an agent may do to a site, Open pages and
    * Make changes (agent-control spec §5.2): each one's name, what it
-   * decides in a site's rule, and what each Every site answer does.
+   * decides in a site's rule, the name of its Every site control, and what
+   * each Every site answer does.
    */
   const SITE_SETTINGS = {
     open: {
-      name: "Open pages",
-      site: "Whether the agent can open and read the site's pages.",
+      name: text("agents-open-name"),
+      site: text("agents-rule-open-what"),
+      everyLabel: text("agents-open-every-label"),
       every: {
-        ask: "Sval asks you the first time the agent opens a site, and your answer becomes that site's own rule.",
-        allow:
-          "The agent opens and reads a site's pages without asking, except a service on this computer or a device on your local network.",
-        deny: "The agent can't open a site that has no rule of its own.",
+        ask: text("agents-open-every-ask"),
+        allow: text("agents-open-every-allow"),
+        deny: text("agents-open-every-deny"),
       },
     },
     changes: {
-      name: "Make changes",
-      site: "Whether the agent can submit forms and make other changes on the site.",
+      name: text("agents-changes-name"),
+      site: text("agents-rule-changes-what"),
+      everyLabel: text("agents-changes-every-label"),
       every: {
-        ask: "Sval asks you before the agent submits a form or makes another change on a site.",
-        allow:
-          "The agent submits forms and makes other changes on a site without asking.",
-        deny: "The agent can't submit forms or make other changes on a site.",
+        ask: text("agents-changes-every-ask"),
+        allow: text("agents-changes-every-allow"),
+        deny: text("agents-changes-every-deny"),
       },
     },
   };
@@ -138,25 +146,38 @@
    *   answer of its own shows it.
    */
   const sameAsEvery = (policy, setting) =>
-    `Same as every site (${ANSWER_LABELS[setting === "open" ? lazy.defaultOf(policy) : everyChanges(policy)]})`;
+    text("agents-rule-same-as-every", {
+      answer:
+        setting === "open" ? lazy.defaultOf(policy) : everyChanges(policy),
+    });
 
   /**
-   * What each setting for an agent's site tools is called, and what it does
-   * (site-tools spec §4.1, layer B).
+   * What each setting for an agent's site tools is called, and the note
+   * under the setting that says what it does (site-tools spec §4.1, layer
+   * B).
    */
   const AGENT_PAGE_TOOLS = {
     off: {
-      label: "Off",
-      what: "This agent never sees any site's tools. Sval keeps its per-site settings and remembered tools.",
+      label: text("agents-tools-off"),
+      note: text("agents-tools-off-note"),
     },
     ask: {
-      label: "Ask",
-      what: "Sval asks you before every tool call this agent makes.",
+      label: text("agents-tools-ask"),
+      note: text("agents-tools-ask-note"),
     },
     on: {
-      label: "On",
-      what: "Tool calls follow the site's access level. Remembered tools run without asking.",
+      label: text("agents-tools-on"),
+      note: text("agents-tools-on-note"),
     },
+  };
+
+  /** The name of each of a rule's file settings' controls, with its site. */
+  const FILE_LABELS = {
+    changes: "agents-rule-changes-label",
+    downloads: "agents-rule-downloads-label",
+    uploads: "agents-rule-uploads-label",
+    devtools: "agents-rule-devtools-label",
+    markup: "agents-rule-markup-label",
   };
 
   /**
@@ -183,23 +204,23 @@
   const AGENT_NOTE_PERMISSIONS = [
     [
       "removeNotes",
-      "Remove notes the agent didn't add",
-      "Whether the agent can remove notes that you, other people, or other agents added.",
+      text("agents-notes-remove-label"),
+      text("agents-notes-remove-what"),
     ],
   ];
 
   /** What each answer about notes reads as. */
   const NOTE_ANSWER_LABELS = [
-    ["ask", "Ask"],
-    ["allow", "Allow"],
-    ["deny", "Deny"],
+    ["ask", text("agents-setting-ask")],
+    ["allow", text("agents-setting-allow")],
+    ["deny", text("agents-setting-deny")],
   ];
 
   /** What an app scheme's answer reads as in Settings. */
   const APP_ANSWERS = [
-    ["allow", "Allow"],
-    ["", "Ask"],
-    ["deny", "Deny"],
+    ["allow", text("agents-setting-allow")],
+    ["", text("agents-setting-ask")],
+    ["deny", text("agents-setting-deny")],
   ];
 
   /** How many site rules show before "Show N more", with no search. */
@@ -255,7 +276,7 @@
             document,
             "span",
             { className: "sval-agent-ws" },
-            `${counted(held.length, "Workspace")}.`
+            text("agents-row-workspaces", { count: held.length })
           )
         );
       }
@@ -264,14 +285,17 @@
           document,
           "span",
           {},
-          [
-            rules.length
-              ? `This agent has ${counted(rules.length, "site rule")}.`
-              : "This agent has no site rules.",
-            tools
-              ? `On other sites, Open pages is ${ANSWER_LABELS[lazy.defaultOf(policy)]}, Make changes is ${ANSWER_LABELS[everyChanges(policy)]}, and Site tools is ${AGENT_PAGE_TOOLS[tools].label}.`
-              : `On other sites, Open pages is ${ANSWER_LABELS[lazy.defaultOf(policy)]} and Make changes is ${ANSWER_LABELS[everyChanges(policy)]}.`,
-          ].join(" ")
+          text("agents-two-sentences", {
+            first: text("agents-row-rules", { count: rules.length }),
+            second: text(
+              tools ? "agents-row-defaults-tools" : "agents-row-defaults",
+              {
+                open: lazy.defaultOf(policy),
+                changes: everyChanges(policy),
+                tools,
+              }
+            ),
+          })
         )
       );
 
@@ -283,9 +307,13 @@
           look: "plain",
           href: `#agents-${this._agentSubcategory(agent.agentId)}`,
           dataset: { svalKey: `open:${agent.agentId}`, agentId: agent.agentId },
-          attrs: { "aria-label": `Permissions for ${agent.label}` },
+          attrs: {
+            "aria-label": text("agents-row-permissions-label", {
+              agent: agent.label,
+            }),
+          },
         },
-        "Permissions",
+        text("agents-row-permissions"),
         this._glyph("sc-next")
       );
       open.addEventListener("click", event => {
@@ -300,9 +328,13 @@
           size: "small",
           className: "sval-agent-unpair",
           dataset: { svalKey: `unpair:${agent.agentId}` },
-          attrs: { "aria-label": `Unpair ${agent.label}` },
+          attrs: {
+            "aria-label": text("agents-row-unpair-label", {
+              agent: agent.label,
+            }),
+          },
         },
-        "Unpair"
+        text("agents-row-unpair")
       );
       unpair.addEventListener("click", () => this.askToUnpair(agent));
 
@@ -390,7 +422,7 @@
         document,
         "fieldset",
         { className: "sval-agent-fieldset sval-agent-defaults" },
-        htmlElement(document, "legend", {}, "Every site"),
+        htmlElement(document, "legend", {}, text("agents-every-site")),
         this._everySiteSetting(id, "open", current, value =>
           this._changePolicy(store => store.setDefault(id, value))
         ),
@@ -403,7 +435,7 @@
           document,
           "p",
           { className: "sval-note" },
-          "A site with its own rule below follows that rule for each setting the rule changes."
+          text("agents-every-site-note")
         )
       );
 
@@ -422,7 +454,7 @@
           disabled: !!view.adding,
           dataset: { svalKey: `add:${id}` },
         },
-        "Add site"
+        text("agents-rules-add")
       );
       add.addEventListener("click", () => {
         this._agentView = {
@@ -443,7 +475,7 @@
           document,
           "div",
           { className: "sval-agent-rules-head" },
-          htmlElement(document, "h3", {}, "Sites with their own rules"),
+          htmlElement(document, "h3", {}, text("agents-rules-heading")),
           add
         )
       );
@@ -467,8 +499,8 @@
       } else if (!view.adding) {
         rules.append(
           this._emptyState(
-            "No site rules yet",
-            "Your answers to Sval's prompts appear here as rules."
+            text("agents-rules-empty-title"),
+            text("agents-rules-empty-body")
           )
         );
       }
@@ -506,19 +538,19 @@
      * @returns {Element}
      */
     _everySiteSetting(id, setting, current, onChange) {
-      const { name, every } = SITE_SETTINGS[setting];
+      const { name, every, everyLabel } = SITE_SETTINGS[setting];
       const choices = this._choice(
         {
           className: `sval-agent-every-${setting}`,
           name: `sval-agent-every-${setting}-${id}`,
-          attrs: { "aria-label": `${name} on every site` },
+          attrs: { "aria-label": everyLabel },
         },
-        Object.entries(ANSWER_LABELS).map(([value, text]) =>
+        Object.entries(ANSWER_LABELS).map(([value, label]) =>
           htmlElement(
             document,
             "sval-choice-option",
             { value, dataset: { svalKey: `every-${setting}:${id}:${value}` } },
-            text
+            label
           )
         ),
         current
@@ -540,7 +572,7 @@
         {
           className: "sval-agent-page-tools",
           name: `sval-agent-page-tools-${id}`,
-          attrs: { "aria-label": "Site tools for this agent" },
+          attrs: { "aria-label": text("agents-tools-label") },
         },
         Object.entries(AGENT_PAGE_TOOLS).map(([value, { label }]) =>
           htmlElement(
@@ -555,18 +587,17 @@
       choices.addEventListener("change", () =>
         this._changePolicy(store => store.setPageTools(id, choices.value))
       );
-      const { label, what } = AGENT_PAGE_TOOLS[current];
       return htmlElement(
         document,
         "fieldset",
         { className: "sval-agent-fieldset" },
-        htmlElement(document, "legend", {}, "Site tools"),
+        htmlElement(document, "legend", {}, text("agents-tools-heading")),
         choices,
         htmlElement(
           document,
           "p",
           { className: "sval-note" },
-          `${label}: ${what}${current === "off" ? "" : " A site's own rule below can allow or block that site's tools."}`
+          AGENT_PAGE_TOOLS[current].note
         )
       );
     },
@@ -587,12 +618,12 @@
             name: `sval-agent-${name}-${id}`,
             attrs: { "aria-label": label },
           },
-          NOTE_ANSWER_LABELS.map(([value, text]) =>
+          NOTE_ANSWER_LABELS.map(([value, answer]) =>
             htmlElement(
               document,
               "sval-choice-option",
               { value, dataset: { svalKey: `${name}:${id}:${value}` } },
-              text
+              answer
             )
           ),
           lazy.notePermissionOf(policy, name)
@@ -613,7 +644,7 @@
           "legend",
           { className: "sval-site-named" },
           this._glyph("markup", "sval-site-perm-icon"),
-          htmlElement(document, "span", {}, "Markup Notes")
+          htmlElement(document, "span", {}, text("agents-notes-heading"))
         ),
         ...rows
       );
@@ -631,7 +662,7 @@
         document,
         "sval-link",
         { href: "#agents", dataset: { svalKey: `go-tools:${id}` } },
-        "Go to Settings › Agents"
+        text("agents-tools-hint-go")
       );
       // The switch is in the category's own sections, which the agent's page
       // hides. Leaving the page is Back, so the page's entry leaves the
@@ -646,12 +677,12 @@
         document,
         "fieldset",
         { className: "sval-agent-fieldset sval-page-tools-hint" },
-        htmlElement(document, "legend", {}, "Site tools"),
+        htmlElement(document, "legend", {}, text("agents-tools-heading")),
         htmlElement(
           document,
           "p",
           { className: "sval-note" },
-          "Turn on “Let sites offer tools to agents” so this agent can use the tools that sites offer."
+          text("agents-tools-hint")
         ),
         go
       );
@@ -670,10 +701,10 @@
       return this._listTools({
         search: {
           id: "sval-agent-rules-search",
-          label: "Find a site rule",
+          label: text("agents-rules-search"),
           value: view.q,
-          onInput: text => {
-            this._agentView.q = text;
+          onInput: typed => {
+            this._agentView.q = typed;
             this._fillRules(
               this._els.agentCards.querySelector(".sval-agent-table-wrap"),
               id,
@@ -683,16 +714,16 @@
         },
         filter: {
           id: "sval-agent-rules-filter",
-          label: "Show",
+          label: text("agents-rules-filter"),
           options: [
-            ["all", "All rules"],
-            ["sites:allow", "Open pages allowed"],
-            ["sites:deny", "Open pages denied"],
-            ["changes:allow", "Make changes allowed"],
-            ["changes:deny", "Make changes denied"],
-            ["files", "With a file, developer tools, or app rule"],
+            ["all", text("agents-rules-filter-all")],
+            ["sites:allow", text("agents-rules-filter-open-allowed")],
+            ["sites:deny", text("agents-rules-filter-open-denied")],
+            ["changes:allow", text("agents-rules-filter-changes-allowed")],
+            ["changes:deny", text("agents-rules-filter-changes-denied")],
+            ["files", text("agents-rules-filter-files")],
             ...(this._showsSiteTools(policy)
-              ? [["tools", "Site tools allowed"]]
+              ? [["tools", text("agents-rules-filter-tools")]]
               : []),
           ],
           value: view.filt,
@@ -765,7 +796,7 @@
 
       const list = htmlElement(document, "sval-list", {
         className: "sval-rule-list",
-        attrs: { "aria-label": "Sites with their own rules" },
+        attrs: { "aria-label": text("agents-rules-heading") },
       });
       for (const [index, site] of shown.entries()) {
         const parent = under(site);
@@ -790,7 +821,7 @@
             size: "small",
             dataset: { svalKey: `clear:${id}` },
           },
-          "Clear"
+          text("agents-rules-clear")
         );
         clear.addEventListener("click", () => {
           this._agentView = { ...this._agentView, q: "", filt: "all" };
@@ -806,8 +837,8 @@
               "span",
               {},
               q
-                ? `No rules match "${view.q.trim()}".`
-                : "No rules of this kind."
+                ? text("agents-rules-no-match", { query: view.q.trim() })
+                : text("agents-rules-none-of-kind")
             ),
             clear
           )
@@ -823,7 +854,9 @@
             size: "small",
             dataset: { svalKey: `more:${id}` },
           },
-          `Show ${matches.length - shown.length} more`
+          text("agents-rules-show-more", {
+            count: matches.length - shown.length,
+          })
         );
         more.addEventListener("click", () => {
           this._agentView.showAll = true;
@@ -842,69 +875,95 @@
      * @returns {string}
      */
     _ruleSummary(policy, site) {
-      const said = [];
       const can = [];
       const cannot = [];
-      const put = (answer, what) => {
+      // Each thing a rule answers has a message for the list of what the
+      // agent can do and one for the list of what it can't.
+      const put = (answer, allowed, denied, args) => {
         if (answer === "allow") {
-          can.push(what);
+          can.push(text(allowed, args));
         } else if (answer === "deny") {
-          cannot.push(what);
+          cannot.push(text(denied, args));
         }
       };
       const open = policy.sites?.[site];
       put(
         lazy.OPEN_ANSWERS.includes(open) ? open : null,
-        "open the site's pages"
+        "agents-rule-can-open",
+        "agents-rule-cannot-open"
       );
-      put(ownFilePermission(policy, "changes", site), "make changes");
-      put(ownFilePermission(policy, "downloads", site), "download files");
-      const upload = ownFilePermission(policy, "uploads", site);
       put(
-        upload,
-        upload === "allow"
-          ? `upload from ${counted(ownUploadFolders(policy, site).length, "folder")}`
-          : "upload files"
+        ownFilePermission(policy, "changes", site),
+        "agents-rule-can-changes",
+        "agents-rule-cannot-changes"
       );
-      put(ownFilePermission(policy, "devtools", site), "use developer tools");
-      put(ownFilePermission(policy, "markup", site), "use Markup Notes");
+      put(
+        ownFilePermission(policy, "downloads", site),
+        "agents-rule-can-download",
+        "agents-rule-cannot-download"
+      );
+      put(
+        ownFilePermission(policy, "uploads", site),
+        "agents-rule-can-upload",
+        "agents-rule-cannot-upload",
+        { count: ownUploadFolders(policy, site).length }
+      );
+      put(
+        ownFilePermission(policy, "devtools", site),
+        "agents-rule-can-devtools",
+        "agents-rule-cannot-devtools"
+      );
+      put(
+        ownFilePermission(policy, "markup", site),
+        "agents-rule-can-markup",
+        "agents-rule-cannot-markup"
+      );
       const apps = lazy.appsOf(policy.apps?.[site]);
       if (apps === "deny") {
-        cannot.push("open other apps");
+        cannot.push(text("agents-rule-cannot-any-app"));
       } else if (apps) {
         const answers = Object.values(apps);
         const allowed = answers.filter(a => a === "allow").length;
         const denied = answers.filter(a => a === "deny").length;
         if (allowed) {
-          can.push(`open ${counted(allowed, "other app")}`);
+          can.push(text("agents-rule-can-apps", { count: allowed }));
         }
         if (denied) {
-          cannot.push(`open ${counted(denied, "other app")}`);
+          cannot.push(text("agents-rule-cannot-apps", { count: denied }));
         }
       }
       let remembered = 0;
       if (this._showsSiteTools(policy)) {
-        put(ownToolSite(policy, site), "use the site's tools");
+        put(
+          ownToolSite(policy, site),
+          "agents-rule-can-tools",
+          "agents-rule-cannot-tools"
+        );
         remembered = this._grantsOn(policy, site).length;
       }
-      const list = (items, and) =>
-        items.length < 3
-          ? items.join(` ${and} `)
-          : `${items.slice(0, -1).join(", ")}, ${and} ${items.at(-1)}`;
-      const parts = [];
-      if (can.length) {
-        parts.push(`can ${list(can, "and")}`);
-      }
-      if (cannot.length) {
-        parts.push(`can't ${list(cannot, "or")}`);
-      }
-      if (parts.length) {
-        said.push(`The agent ${parts.join(", and ")}.`);
+      const listed = (items, type) =>
+        new Intl.ListFormat(Services.locale.appLocaleAsBCP47, { type }).format(
+          items
+        );
+      const lists = {
+        can: listed(can, "conjunction"),
+        cannot: listed(cannot, "disjunction"),
+      };
+      const said = [];
+      if (can.length && cannot.length) {
+        said.push(text("agents-rule-summary-both", lists));
+      } else if (can.length) {
+        said.push(text("agents-rule-summary-can", lists));
+      } else if (cannot.length) {
+        said.push(text("agents-rule-summary-cannot", lists));
       }
       if (remembered) {
-        said.push(`Sval remembers ${remembered} of the site's tools.`);
+        said.push(
+          text("agents-rule-summary-remembered", { count: remembered })
+        );
       }
-      return said.join(" ");
+      const [first = "", second] = said;
+      return second ? text("agents-two-sentences", { first, second }) : first;
     },
 
     /**
@@ -987,12 +1046,12 @@
         className: "sval-agent-select sval-agent-open-pages",
         options: [
           ["", sameAsEvery(policy, "open")],
-          ["allow", "Allow"],
-          ["deny", "Deny"],
+          ["allow", ANSWER_LABELS.allow],
+          ["deny", ANSWER_LABELS.deny],
         ],
         value: lazy.OPEN_ANSWERS.includes(own) ? own : "",
         dataset: { svalKey: `open:${id}:${site}` },
-        attrs: { "aria-label": `Open pages on ${site}` },
+        attrs: { "aria-label": text("agents-rule-open-label", { site }) },
       });
       // A site-tools setting keeps the site's rule while it shows, so Same
       // as every site never takes it with Open pages.
@@ -1058,7 +1117,7 @@
                   document,
                   "span",
                   { className: "sval-agent-new" },
-                  "Just added"
+                  text("agents-rule-just-added")
                 )
               : null
           ),
@@ -1078,9 +1137,9 @@
           className: "sval-rule-remove",
           size: "small",
           dataset: { svalKey: `remove:${id}:${site}` },
-          attrs: { "aria-label": `Remove rule for ${site}` },
+          attrs: { "aria-label": text("agents-rule-remove-label", { site }) },
         },
-        "Remove rule"
+        text("agents-rule-remove")
       );
       remove.addEventListener("click", () => this.removeRule(id, policy, site));
 
@@ -1089,7 +1148,10 @@
         "div",
         {
           className: "sval-agent-rule-body",
-          attrs: { role: "group", "aria-label": `Rule for ${site}` },
+          attrs: {
+            role: "group",
+            "aria-label": text("agents-rule-label", { site }),
+          },
         },
         this._ruleSetting(
           SITE_SETTINGS.open.name,
@@ -1099,23 +1161,17 @@
         this._ruleSetting(
           SITE_SETTINGS.changes.name,
           SITE_SETTINGS.changes.site,
-          this._fileSelect(
-            id,
-            policy,
-            site,
-            "changes",
-            SITE_SETTINGS.changes.name
-          )
+          this._fileSelect(id, policy, site, "changes")
         ),
         this._ruleSetting(
-          "Downloads",
-          "Whether the agent can save files from the site to this computer.",
-          this._fileSelect(id, policy, site, "downloads", "Downloads")
+          text("agents-rule-downloads-name"),
+          text("agents-rule-downloads-what"),
+          this._fileSelect(id, policy, site, "downloads")
         ),
         this._ruleSetting(
-          "Uploads",
-          "Whether the agent can send files from this computer to the site.",
-          this._fileSelect(id, policy, site, "uploads", "Uploads")
+          text("agents-rule-uploads-name"),
+          text("agents-rule-uploads-what"),
+          this._fileSelect(id, policy, site, "uploads")
         )
       );
       if (ownUploadFolders(policy, site).length) {
@@ -1123,18 +1179,18 @@
       }
       body.append(
         this._ruleSetting(
-          "Developer tools",
-          "Whether the agent can read the console messages and network traffic of the site's pages, and run scripts on those pages.",
-          this._fileSelect(id, policy, site, "devtools", "Developer tools")
+          text("agents-rule-devtools-name"),
+          text("agents-rule-devtools-what"),
+          this._fileSelect(id, policy, site, "devtools")
         ),
         this._ruleSetting(
-          "Markup Notes",
-          "Whether the agent can read the notes on the site's pages, add notes and replies, check off to-dos, and remove the agent's own notes.",
-          this._fileSelect(id, policy, site, "markup", "Markup Notes")
+          text("agents-rule-markup-name"),
+          text("agents-rule-markup-what"),
+          this._fileSelect(id, policy, site, "markup")
         ),
         this._ruleSetting(
-          "Apps",
-          "Whether the agent can open links from the site in another app, such as Zoom.",
+          text("agents-rule-apps-name"),
+          text("agents-rule-apps-what"),
           this._appsSelect(id, policy, site)
         )
       );
@@ -1145,8 +1201,8 @@
       if (tools) {
         body.append(
           this._ruleSetting(
-            "Site tools",
-            "Whether the agent can use the tools the site offers to agents.",
+            text("agents-rule-tools-name"),
+            text("agents-rule-tools-what"),
             this._toolSiteSelect(id, policy, site)
           )
         );
@@ -1171,7 +1227,7 @@
       // Each change draws the editor afresh, so the rules a user opened are
       // kept, to be drawn open again.
       const settings = this._advanced(
-        { label: "Change rule", open: view.expanded.has(site) },
+        { label: text("agents-rule-change"), open: view.expanded.has(site) },
         body
       );
       settings.addEventListener("toggle", () => {
@@ -1212,17 +1268,15 @@
       const select = htmlElement(document, "sval-select", {
         className: "sval-agent-select sval-agent-tool-site",
         disabled: blocked,
-        title: blocked
-          ? `The agent can't open ${site}, so ${site} can't offer the agent tools.`
-          : "",
+        title: blocked ? text("agents-rule-tools-cannot-open", { site }) : "",
         options: [
-          ["", "Ask"],
-          ["allow", "Allowed"],
-          ["deny", "Blocked"],
+          ["", ANSWER_LABELS.ask],
+          ["allow", text("agents-rule-tools-allowed")],
+          ["deny", text("agents-rule-tools-blocked")],
         ],
         value,
         dataset: { svalKey: `page-tool-site:${id}:${site}` },
-        attrs: { "aria-label": `Site tools on ${site}` },
+        attrs: { "aria-label": text("agents-rule-tools-label", { site }) },
       });
       select.addEventListener("change", () => {
         const next = select.value;
@@ -1237,10 +1291,13 @@
         let msg = "";
         let said = "";
         if (forgot && next === "deny") {
-          msg = `Blocked tools on ${site}. Forgot ${counted(forgot, "remembered tool")}.`;
+          msg = text("agents-rule-tools-blocked-forgot", {
+            site,
+            count: forgot,
+          });
           said = "blocked-tools";
         } else if (forgot) {
-          msg = `Forgot ${counted(forgot, "remembered tool")} on ${site}.`;
+          msg = text("agents-rule-tools-forgot", { site, count: forgot });
           said = "forgot-tools";
         }
         this._agentView = {
@@ -1326,29 +1383,29 @@
      */
     _rememberedTools(id, policy, site) {
       const names = this._grantsOn(policy, site);
-      const name = `Remembered tools on ${site}`;
+      const name = text("agents-remembered-label", { site });
       if (!names.length) {
         return this._ruleBox(
-          "Remembered tools",
+          text("agents-remembered-title"),
           name,
           htmlElement(
             document,
             "span",
             { className: "sval-note" },
-            "None yet. Sval remembers a tool when you choose Always allow in its prompt. The prompt appears while this agent's Site tools setting is On."
+            text("agents-remembered-none")
           )
         );
       }
       const rows = names.map(tool => {
         const remove = this._removeButton(
-          `Remove ${tool} from ${site}`,
+          text("agents-remembered-remove-label", { tool, site }),
           `revoke:${id}:${site}:${tool}`,
           "sval-agent-chip-remove"
         );
         remove.addEventListener("click", () => {
           this._agentView = {
             ...this._agentView,
-            msg: `Forgot ${tool} on ${site}. Sval asks next time.`,
+            msg: text("agents-remembered-forgot", { tool, site }),
             said: "forgot-tool",
             undo: null,
           };
@@ -1370,7 +1427,7 @@
         );
       });
       return this._ruleBox(
-        "Remembered tools",
+        text("agents-remembered-title"),
         name,
         // Under Ask every call asks (site-tools spec §4.3).
         lazy.pageToolsSettingOf(policy) === "ask"
@@ -1378,7 +1435,7 @@
               document,
               "span",
               { className: "sval-note" },
-              "Sval uses remembered tools only while this agent's Site tools setting is On."
+              text("agents-remembered-only-on")
             )
           : null,
         this._chipList(name, rows)
@@ -1391,11 +1448,10 @@
      * @param {string} id The agent's id.
      * @param {object} policy
      * @param {string} site
-     * @param {"downloads"|"uploads"|"devtools"|"markup"} kind
-     * @param {string} label The setting's name.
+     * @param {"changes"|"downloads"|"uploads"|"devtools"|"markup"} kind
      * @returns {Element}
      */
-    _fileSelect(id, policy, site, kind, label) {
+    _fileSelect(id, policy, site, kind) {
       const value = ownFilePermission(policy, kind, site) ?? "";
       const folders = kind === "uploads" ? ownUploadFolders(policy, site) : [];
       // Uploads are allowed only from the folders of files the user saw in
@@ -1406,16 +1462,28 @@
       const options =
         kind !== "uploads"
           ? [
-              ["", kind === "changes" ? sameAsEvery(policy, "changes") : "Ask"],
-              ["allow", "Allow"],
-              ["deny", "Deny"],
+              [
+                "",
+                kind === "changes"
+                  ? sameAsEvery(policy, "changes")
+                  : ANSWER_LABELS.ask,
+              ],
+              ["allow", ANSWER_LABELS.allow],
+              ["deny", ANSWER_LABELS.deny],
             ]
           : [
-              ["", "Ask"],
+              ["", ANSWER_LABELS.ask],
               ...(folders.length
-                ? [["allow", `Allow from ${counted(folders.length, "folder")}`]]
+                ? [
+                    [
+                      "allow",
+                      text("agents-rule-uploads-allow-from", {
+                        count: folders.length,
+                      }),
+                    ],
+                  ]
                 : []),
-              ["deny", "Deny"],
+              ["deny", ANSWER_LABELS.deny],
             ];
       const select = htmlElement(document, "sval-select", {
         className: "sval-agent-select sval-agent-file",
@@ -1423,7 +1491,7 @@
         options,
         value,
         dataset: { svalKey: `${kind}:${id}:${site}` },
-        attrs: { "aria-label": `${label} on ${site}` },
+        attrs: { "aria-label": text(FILE_LABELS[kind], { site }) },
       });
       select.addEventListener("change", () => {
         const next = select.value;
@@ -1458,15 +1526,20 @@
         className: "sval-agent-select sval-agent-file",
         title: schemes.join("\n"),
         options: [
-          ["", "Ask"],
+          ["", ANSWER_LABELS.ask],
           ...(schemes.length
-            ? [["schemes", counted(schemes.length, "app")]]
+            ? [
+                [
+                  "schemes",
+                  text("agents-rule-apps-count", { count: schemes.length }),
+                ],
+              ]
             : []),
-          ["deny", "Deny"],
+          ["deny", ANSWER_LABELS.deny],
         ],
         value,
         dataset: { svalKey: `apps:${id}:${site}` },
-        attrs: { "aria-label": `Apps on ${site}` },
+        attrs: { "aria-label": text("agents-rule-apps-label", { site }) },
       });
       select.addEventListener("change", () => {
         const next = select.value;
@@ -1495,7 +1568,12 @@
             options: APP_ANSWERS,
             value: apps[scheme],
             dataset: { svalKey: `app:${id}:${site}:${scheme}` },
-            attrs: { "aria-label": `${scheme} links from ${site}` },
+            attrs: {
+              "aria-label": text("agents-rule-app-links-label", {
+                scheme,
+                site,
+              }),
+            },
           });
           select.addEventListener("change", () => {
             const next = select.value;
@@ -1518,8 +1596,12 @@
             select
           );
         });
-      const name = `Apps on ${site}`;
-      return this._ruleBox("Apps", name, this._chipList(name, rows));
+      const name = text("agents-rule-apps-label", { site });
+      return this._ruleBox(
+        text("agents-rule-apps-name"),
+        name,
+        this._chipList(name, rows)
+      );
     },
 
     /**
@@ -1536,7 +1618,7 @@
       const rows = ownUploadFolders(policy, site).map(
         ({ path, subfolders }) => {
           const remove = this._removeButton(
-            `Remove ${path} from ${site}`,
+            text("agents-upload-folder-remove-label", { path, site }),
             `folder-remove:${id}:${site}:${path}`,
             "sval-agent-chip-remove"
           );
@@ -1555,9 +1637,13 @@
                 type: "quiet",
                 size: "small",
                 dataset: { svalKey: `folder-narrow:${id}:${site}:${path}` },
-                attrs: { "aria-label": `Allow only files directly in ${path}` },
+                attrs: {
+                  "aria-label": text("agents-upload-folder-narrow-label", {
+                    path,
+                  }),
+                },
               },
-              "This folder only"
+              text("agents-upload-folder-narrow")
             );
             narrow.addEventListener("click", () =>
               this._changePolicy(store =>
@@ -1579,15 +1665,23 @@
               document,
               "span",
               { className: "sval-note sval-agent-chip-note" },
-              subfolders ? "and folders inside" : "this folder only"
+              text(
+                subfolders
+                  ? "agents-upload-folder-with-subfolders"
+                  : "agents-upload-folder-only"
+              )
             ),
             narrow,
             remove
           );
         }
       );
-      const name = `Upload folders on ${site}`;
-      return this._ruleBox("Upload folders", name, this._chipList(name, rows));
+      const name = text("agents-upload-folders-label", { site });
+      return this._ruleBox(
+        text("agents-upload-folders-title"),
+        name,
+        this._chipList(name, rows)
+      );
     },
 
     /**
@@ -1609,12 +1703,12 @@
       const open = htmlElement(document, "sval-select", {
         className: "sval-agent-select",
         options: [
-          ["allow", "Open pages: Allow"],
-          ["deny", "Open pages: Deny"],
+          ["allow", text("agents-add-open-allow")],
+          ["deny", text("agents-add-open-deny")],
         ],
         value: adding.open,
         dataset: { svalKey: `adding-open:${id}` },
-        attrs: { "aria-label": "Open pages on the new site" },
+        attrs: { "aria-label": text("agents-add-open-label") },
       });
       open.addEventListener("change", () => {
         this._agentView.adding = {
@@ -1625,7 +1719,7 @@
       const scopeSelect = htmlElement(document, "sval-select", {
         className: "sval-agent-select sval-agent-add-scope",
         dataset: { svalKey: `adding-scope:${id}` },
-        attrs: { "aria-label": "Applies to" },
+        attrs: { "aria-label": text("agents-add-scope-label") },
       });
       // The rule the typed site already has, shown under the row.
       let named = null;
@@ -1638,7 +1732,7 @@
           hidden: true,
           dataset: { svalKey: `show:${id}` },
         },
-        "Show the rule"
+        text("agents-add-show-rule")
       );
       show.addEventListener("click", () => {
         this._agentView = {
@@ -1652,8 +1746,8 @@
 
       // The name the rule is saved under: the host, or its site where the
       // host offers no choice or the select picks the site.
-      const reading = text => {
-        const read = lazy.siteOfEntry(text);
+      const reading = typed => {
+        const read = lazy.siteOfEntry(typed);
         const scope = read.host ? lazy.scopeOfName(read.host) : null;
         const choice = !!scope?.choice;
         const name =
@@ -1664,13 +1758,13 @@
         return { read, scope, choice, name, exists };
       };
       let row = null;
-      const describe = text => {
-        const { read, scope, choice, name, exists } = reading(text);
+      const describe = typed => {
+        const { read, scope, choice, name, exists } = reading(typed);
         scopeSelect.hidden = !choice;
         if (choice) {
           scopeSelect.options = [
             ["host", scope.host],
-            ["site", "Whole site"],
+            ["site", text("agents-add-scope-site")],
           ];
           scopeSelect.value =
             this._agentView.adding?.scope === "site" ? "site" : "host";
@@ -1681,34 +1775,44 @@
         let words = "";
         if (read.error === "empty") {
           state = "empty";
-          words = "Type a site, or paste an address from the agent's tab.";
+          words = text("agents-add-empty");
         } else if (read.error) {
           // The field shows what is wrong.
           state = "invalid";
         } else if (exists) {
           state = "exists";
-          words = `${name} already has a rule.`;
+          words = text("agents-add-exists", { name });
         } else if (name !== read.site) {
           state = "host";
-          words = `The rule covers ${name} and every address under it.`;
+          words = text("agents-add-covers-host", { name });
         } else if (read.suffix) {
           state = "suffix";
-          words = `The rule covers only ${read.site}. Each site under it, like example.${read.site}, has its own rules.`;
+          words = text("agents-add-covers-suffix", { site: read.site });
         } else {
           state = "site";
-          const part =
-            read.host !== read.site
-              ? `${read.host} is part of ${read.site}. `
-              : "";
           // A name with subdomains has a `www.` example; an address or a
           // single label has none.
           const example =
-            read.site.includes(".") && !/^[\d.]+$/.test(read.site)
-              ? `, like www.${read.site}`
-              : "";
-          words = `${part}The rule covers ${read.site} and every address under it${example}${
-            choice ? `, unless an address has its own rule` : ""
-          }.`;
+            read.site.includes(".") && !/^[\d.]+$/.test(read.site);
+          const covers = text(
+            [
+              "agents-add-covers-site",
+              "agents-add-covers-site-example",
+              "agents-add-covers-site-unless",
+              "agents-add-covers-site-example-unless",
+            ][(example ? 1 : 0) + (choice ? 2 : 0)],
+            { site: read.site }
+          );
+          words =
+            read.host !== read.site
+              ? text("agents-two-sentences", {
+                  first: text("agents-add-part-of", {
+                    host: read.host,
+                    site: read.site,
+                  }),
+                  second: covers,
+                })
+              : covers;
         }
         if (row) {
           row.dataset.reading = state;
@@ -1718,7 +1822,7 @@
           can: !!name && !exists,
           error:
             read.error && read.error !== "empty"
-              ? "Enter a site like ebay.co.uk, or paste an address."
+              ? text("agents-add-error")
               : "",
           words,
         };
@@ -1734,17 +1838,17 @@
       row = this._addRow({
         id: `sval-agent-add-input-${id}`,
         key: `adding:${id}`,
-        label: "Site or address",
-        name: "Add a site rule",
+        label: text("agents-add-label"),
+        name: text("agents-add-name"),
         placeholder: "ebay.co.uk",
         text: adding.text,
         inputs: [scopeSelect, open],
         read: describe,
-        onInput: text => {
-          this._agentView.adding = { ...this._agentView.adding, text };
+        onInput: typed => {
+          this._agentView.adding = { ...this._agentView.adding, text: typed };
         },
-        onAdd: text => {
-          const { name } = reading(text);
+        onAdd: typed => {
+          const { name } = reading(typed);
           const recent = this._agentView.recent;
           recent.set(id, [
             name,
@@ -1755,7 +1859,7 @@
             adding: null,
             q: "",
             filt: "all",
-            msg: `Added ${name}.`,
+            msg: text("agents-added", { name }),
             said: "added",
             undo: null,
           };
@@ -1798,7 +1902,7 @@
         );
         this._agentView = {
           ...this._agentView,
-          msg: "Sval couldn't save that change.",
+          msg: text("agents-not-saved"),
           said: "not-saved",
           undo: null,
         };
@@ -1831,8 +1935,8 @@
         ...this._agentView,
         msg:
           parent !== site && this._ruleSites(policy).includes(parent)
-            ? `Removed the rule for ${site}. The rule for ${parent} applies there now.`
-            : `Removed the rule for ${site}. The default applies there now.`,
+            ? text("agents-rule-removed-parent", { site, parent })
+            : text("agents-rule-removed", { site }),
         said: "removed",
         undo,
       };

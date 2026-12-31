@@ -18,6 +18,9 @@
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { showNotice } from "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs";
 import { SvalExtensionNotices } from "moz-src:///browser/components/sval/SvalExtensionNotices.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/extensions.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -43,13 +46,11 @@ export const WARNED_PREF = "browser.sval.extensions.warned";
 const WARNED_PERMISSIONS = [[TAB_HIDE_PERMISSION, "tab-hide"]];
 
 /**
- * A warning's words for an extension named `name`, by the kinds it warns of
- * joined with "+".
+ * The message of a warning's words, by the kinds it warns of joined with
+ * "+". Each takes the extension's name as `$name`.
  */
 const WARNING_TEXT = {
-  "tab-hide": name =>
-    `${name} may not work as expected in Sval. It only sees tabs in the ` +
-    `current Workspace.`,
+  "tab-hide": "extensions-compat-tab-hide",
 };
 
 /**
@@ -84,7 +85,7 @@ function warnedIds() {
  */
 function remove(addon, then) {
   return {
-    label: "Remove",
+    label: text("extensions-compat-remove"),
     run: () => {
       then?.();
       // A synced extension, while another device syncs, asks where to go
@@ -139,10 +140,13 @@ function warn(addon, { open = false } = {}) {
   }
   showNotice(
     `${warning}:${addon.id}`,
-    WARNING_TEXT[warning](addon.name),
+    text(WARNING_TEXT[warning], { name: addon.name }),
     [
       remove(addon, () => markWarned(addon.id)),
-      { label: "Keep", run: () => markWarned(addon.id) },
+      {
+        label: text("extensions-compat-keep"),
+        run: () => markWarned(addon.id),
+      },
     ],
     { addonId: addon.id, tone: "warning" }
   );

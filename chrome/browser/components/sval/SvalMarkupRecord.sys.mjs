@@ -18,12 +18,13 @@ export const OPEN = "open";
 export const DONE = "done";
 
 /**
- * What a note's card and its sidebar row say of a note whose anchor the
- * page doesn't show, by why (markup spec §3.1, §5).
+ * The message of `sval/markup.ftl` that a note's card and its sidebar row
+ * show for a note whose anchor the page doesn't show, by why (markup spec
+ * §3.1, §5).
  */
 export const AWAY_LABELS = Object.freeze({
-  lost: "Not found on this page",
-  hidden: "Hidden on the page now",
+  lost: "markup-away-lost",
+  hidden: "markup-away-hidden",
 });
 
 /** The most characters a note's text holds. */

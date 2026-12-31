@@ -148,13 +148,20 @@ export const SYNC_RULES = Object.freeze({
   }),
 });
 
+/** What a list blocks, each with its label's message in `settings.ftl`. */
 const CATEGORIES = Object.freeze([
-  Object.freeze({ id: "ads", label: "Ads" }),
-  Object.freeze({ id: "trackers", label: "Trackers" }),
-  Object.freeze({ id: "annoyances", label: "Annoyances" }),
-  Object.freeze({ id: "malware", label: "Scams and malware" }),
-  Object.freeze({ id: "fixes", label: "Site fixes" }),
-  Object.freeze({ id: "other", label: "Other" }),
+  Object.freeze({ id: "ads", label: "settings-blocking-category-ads" }),
+  Object.freeze({
+    id: "trackers",
+    label: "settings-blocking-category-trackers",
+  }),
+  Object.freeze({
+    id: "annoyances",
+    label: "settings-blocking-category-annoyances",
+  }),
+  Object.freeze({ id: "malware", label: "settings-blocking-category-malware" }),
+  Object.freeze({ id: "fixes", label: "settings-blocking-category-fixes" }),
+  Object.freeze({ id: "other", label: "settings-blocking-category-other" }),
 ]);
 
 const BALANCED = Object.freeze([

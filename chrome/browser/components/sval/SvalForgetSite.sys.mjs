@@ -485,8 +485,13 @@ export const SYNCED_PARTS = new Set([
   "history",
 ]);
 
-/** Why a part was not forgotten: {@link SvalForgetSite.retry} puts every failure down to the disk. */
-export const FAILED_REASON = "Sval couldn't write to the disk.";
+/**
+ * @returns {string} Why a part was not forgotten: {@link SvalForgetSite.retry}
+ *   puts every failure down to the disk.
+ */
+export function failedReason() {
+  return text("site-forget-failed-reason");
+}
 
 /** The page the confirm shows in outside Settings. */
 const CONFIRM_URL = "chrome://browser/content/sval/forget-site.xhtml";
@@ -729,7 +734,7 @@ async function forgetFromWindow(win, site, parts, counts) {
     tone: "danger",
     state: "forget-failed",
     title: notForgottenTitle(site, failed.length),
-    body: text("site-forget-failed-reason"),
+    body: failedReason(),
     details: failed.map(({ part }) => [
       LABELS[part],
       figureOf(part, counts) || "",

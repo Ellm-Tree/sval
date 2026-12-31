@@ -42,6 +42,8 @@
   let path = [];
   // An isolated pin's tooltip line, as the pins row's (`ISOLATED_PIN_TEXT`).
   let isolatedText = "";
+  // What the status says after a move, by the place the tile lands in.
+  let movedTexts = [];
   // The tile that holds the row's one tab stop.
   let current = 0;
 
@@ -57,6 +59,7 @@
       enabled = data.enabled;
       tiles = data.tiles;
       isolatedText = data.isolatedText ?? "";
+      movedTexts = data.movedTexts ?? [];
       render();
     } else if (type === "MoveBy") {
       const index = tiles.findIndex(t => t.guid === data.guid);
@@ -369,8 +372,8 @@
     const parent = path.length > 1 ? find(tiles, path.at(-2)) : null;
     back.hidden = !parent;
     if (parent) {
-      back.setAttribute("aria-label", `Back to ${parent.name}`);
-      back.title = `Back to ${parent.name}`;
+      back.setAttribute("aria-label", parent.backLabel);
+      back.title = parent.backLabel;
     }
     const children = folder.children ?? [];
     const focusedGuid = panelBody.contains(document.activeElement)
@@ -568,7 +571,7 @@
       beforeGuid: others[to]?.guid ?? null,
     });
     current = to;
-    status.textContent = `Moved to position ${to + 1} of ${tiles.length}`;
+    status.textContent = movedTexts[to] ?? "";
   }
 
   // Dragging (spec §11.2): within the row to reorder, or onto a folder's middle

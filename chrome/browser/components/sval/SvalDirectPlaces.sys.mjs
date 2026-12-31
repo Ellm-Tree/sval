@@ -11,6 +11,9 @@
  */
 
 import { workspaceOfNode } from "moz-src:///browser/components/sval/SvalTree.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/settings-sync.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -144,8 +147,11 @@ function sendable(browser) {
  * @returns {string} What the message over a page Sval scrolled says.
  */
 function pickedUpText(device, exact) {
-  const name = lazy.SvalDeviceNames.nameOf(device) || "your other device";
-  return `Scrolled ${exact ? "to" : "near"} where you left off on ${name}`;
+  const place = exact ? "exact" : "near";
+  const name = lazy.SvalDeviceNames.nameOf(device);
+  return name
+    ? text("settings-sync-place-scrolled", { place, device: name })
+    : text("settings-sync-place-scrolled-unnamed", { place });
 }
 
 export const SvalDirectPlaces = {
@@ -334,7 +340,7 @@ export const SvalDirectPlaces = {
     const box = lazy.showOverPage(tab, {
       text: pickedUpText(device, true),
       icon: "crosslink",
-      action: "Go Back",
+      action: text("settings-sync-place-go-back"),
       undoes: true,
       onAction: () => {
         const browser = tab.linkedBrowser;

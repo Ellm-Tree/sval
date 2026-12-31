@@ -48,7 +48,7 @@ import {
   COPY_CLEAN_ADDRESS_MENU_ITEM_ID,
   LAUNCHER_KEY,
   MODE_KEYS,
-  MODE_NAMES,
+  MODE_MENU_LABELS,
   NEW_PEEK_KEY,
   NEW_PEEK_MENU_ITEM_ID,
   NEW_WORKSPACE_KEY,
@@ -921,7 +921,7 @@ function tabMenu(win) {
     "separator",
     ...MODE_MENU_ITEMS.map(({ mode, id }) => ({
       id: `mode:${mode}`,
-      label: `${MODE_NAMES[mode]}…`,
+      label: MODE_MENU_LABELS[mode],
       key: { id: MODE_KEYS[mode] },
       data: mode,
       attributes: { id },

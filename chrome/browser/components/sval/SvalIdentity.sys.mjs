@@ -44,6 +44,9 @@ import {
   writeJSONAtomic,
 } from "moz-src:///browser/components/sval/SvalJSONFile.sys.mjs";
 import { toHex } from "moz-src:///browser/components/sval/SvalBytes.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/settings-sync.ftl");
 
 const lazy = {};
 
@@ -331,14 +334,10 @@ export const SvalIdentity = {
         icon: "sval",
         state: "moved-here",
         focus: "cancel",
-        title: "Did you move Sval to this computer?",
-        body:
-          "Sval was last used on another computer. If you moved Sval to " +
-          "this computer, Sval keeps syncing as the same device. If you'll " +
-          "keep using the other computer too, this computer syncs as a new " +
-          "device.",
-        primary: "Same device",
-        secondary: "New device",
+        title: text("settings-sync-moved-title"),
+        body: text("settings-sync-moved-body"),
+        primary: text("settings-sync-moved-same-device"),
+        secondary: text("settings-sync-moved-new-device"),
       }
     );
     return ok;

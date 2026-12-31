@@ -53,6 +53,10 @@ for (const url of [
 const { htmlElement } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 );
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/settings.ftl");
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -721,7 +725,7 @@ function markUnit(unit, words) {
  * @returns {boolean}
  */
 function matches(el, words) {
-  const text = [
+  const held = [
     el.textContent,
     el.dataset?.searchKeywords ?? "",
     ...[
@@ -738,7 +742,7 @@ function matches(el, words) {
     .join(" ")
     .replace(/\s+/g, " ")
     .toLowerCase();
-  return text.includes(words);
+  return held.includes(words);
 }
 
 /**
@@ -763,7 +767,7 @@ function sectionElement(entry) {
       document,
       "h2",
       { className: "sval-settings-heading" },
-      entry.heading
+      text(entry.heading)
     );
   }
   const markup = SvalSettingsPage.markup.get(entry);
@@ -792,12 +796,13 @@ function sectionElement(entry) {
  * @returns {Element}
  */
 function paneElement(pane) {
-  const icon = pane.icon ?? ALL.get(pane.parent)?.icon;
+  const above = ALL.get(pane.parent);
+  const icon = pane.icon ?? above?.icon;
   const head = window.SvalSettingsUI._subPageHead({
     id: `sval-pane-${pane.id}`,
-    back: ALL.get(pane.parent)?.title,
+    back: above ? text(above.title) : "",
     onBack: () => SvalSettingsPage.back(pane.parent),
-    title: pane.title,
+    title: text(pane.title),
     icon: icon ? lazy.iconURL(icon) : "",
   });
   const sections = htmlElement(
@@ -835,7 +840,7 @@ function drawNav() {
     document,
     "h1",
     { className: "sval-settings-brand" },
-    "Settings"
+    text("settings-page-title")
   );
   const list = htmlElement(document, "ul", {
     className: "sval-settings-nav-list",
@@ -858,14 +863,14 @@ function drawNav() {
         id: `sval-nav-${pane.id}`,
         className: "sval-settings-nav-item",
         // The title names the link when the nav narrows to its icons.
-        title: pane.title,
+        title: text(pane.title),
         dataset: { pane: pane.id },
       },
       htmlElement(
         document,
         "span",
         { className: "sval-settings-nav-label" },
-        pane.title
+        text(pane.title)
       )
     );
     link.style.setProperty(
@@ -930,14 +935,14 @@ function cardButtons() {
   const face = document.createElement("button");
   face.id = "sval-nav-card";
   face.type = "button";
-  face.setAttribute("aria-label", "Your Sval Card");
+  face.setAttribute("aria-label", text("settings-page-card"));
   face.addEventListener("click", openCard);
   const icon = document.createElement("button");
   icon.id = "sval-card-button";
   icon.type = "button";
   icon.className = "sval-settings-nav-item";
-  icon.title = "Your Sval Card";
-  icon.setAttribute("aria-label", "Your Sval Card");
+  icon.title = text("settings-page-card");
+  icon.setAttribute("aria-label", text("settings-page-card"));
   icon.style.setProperty(
     "--sval-nav-icon",
     'url("chrome://browser/content/sval/card/card-icon.svg")'
@@ -970,8 +975,8 @@ function cardButtons() {
  * for the page and the declared sections to take.
  */
 async function loadMarkup() {
-  const text = await (await fetch(MARKUP_URL)).text();
-  const parsed = new DOMParser().parseFromString(text, "text/html");
+  const source = await (await fetch(MARKUP_URL)).text();
+  const parsed = new DOMParser().parseFromString(source, "text/html");
   for (const part of parsed.querySelectorAll("[data-sval-part]")) {
     part.remove();
     SvalSettingsPage.markupParts.set(
@@ -1037,8 +1042,8 @@ async function mount() {
     }
   }
   const empty = window.SvalSettingsUI._emptyState(
-    "No settings match",
-    "Check the spelling, or try another word."
+    text("settings-page-no-results-title"),
+    text("settings-page-no-results-body")
   );
   empty.id = "sval-settings-no-results";
   empty.classList.add("sval-card");

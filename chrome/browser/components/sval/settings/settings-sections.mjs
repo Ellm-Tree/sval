@@ -9,6 +9,11 @@
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
 
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/settings.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
@@ -145,8 +150,8 @@ function registerDefaultBrowser() {
         controlAttrs: {
           ...config.controlAttrs,
           label: already
-            ? "Sval is your default browser."
-            : "Sval isn't your default browser.",
+            ? text("settings-default-is")
+            : text("settings-default-is-not"),
         },
         options:
           already || !mayMakeDefault()
@@ -185,15 +190,14 @@ function registerDefaultBrowser() {
   SettingGroupManager.registerGroup("svalDefaultBrowser", {
     l10nId: "home-default-browser-title",
     icon: "default-browser",
-    controlAttrs: { searchkeywords: "default browser check" },
+    controlAttrs: { searchkeywords: text("settings-default-keywords") },
     items: [
       { id: "svalIsDefault", control: "moz-box-item" },
       {
         id: "svalAlwaysCheckDefault",
         controlAttrs: {
-          label: "Check when Sval starts",
-          description:
-            "If another browser has become the default, Sval asks whether to switch back.",
+          label: text("settings-default-check-label"),
+          description: text("settings-default-check-description"),
         },
       },
     ],
@@ -323,13 +327,13 @@ function registerAs(
  * @returns {string}
  */
 function newTabAddress(typed) {
-  const text = String(typed).trim();
-  if (!text) {
+  const address = String(typed).trim();
+  if (!address) {
     return "";
   }
   try {
     const uri = Services.io.newURI(
-      /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `https://${address}`
     );
     return uri.schemeIs("https") || uri.schemeIs("http") ? uri.spec : "";
   } catch {
@@ -389,7 +393,10 @@ function registerHome() {
         ...shown,
         options: [
           ...shown.options,
-          { value: "custom", controlAttrs: { label: "A page you choose" } },
+          {
+            value: "custom",
+            controlAttrs: { label: text("settings-new-tabs-custom") },
+          },
         ],
       };
     },
@@ -417,18 +424,18 @@ function registerHome() {
     headingLevel: 2,
     icon: "home",
     controlAttrs: {
-      label: "New tabs",
-      description: "A Workspace with no tabs starts with a new tab too.",
-      searchkeywords: "home page homepage new tab new window blank address",
+      label: text("settings-new-tabs-label"),
+      description: text("settings-new-tabs-description"),
+      searchkeywords: text("settings-new-tabs-keywords"),
     },
     items: [
       {
         ...reworded(
           [{ ...itemOf("homepage", "homepageNewTabs"), id: "svalNewTabs" }],
           {
-            svalNewTabs: ["New tabs open with"],
-            home: ["Sval Home"],
-            blank: ["A blank page"],
+            svalNewTabs: [text("settings-new-tabs-open-with")],
+            home: [text("settings-new-tabs-home")],
+            blank: [text("settings-new-tabs-blank")],
           }
         )[0],
         items: [
@@ -437,7 +444,7 @@ function registerHome() {
             control: "sval-field",
             controlAttrs: {
               id: "sval-new-tab-address",
-              label: "The page's address",
+              label: text("settings-new-tabs-address"),
               placeholder: "example.com",
               spellcheck: "false",
               autocomplete: "off",
@@ -449,7 +456,7 @@ function registerHome() {
         id: "svalHomeFavorites",
         controlAttrs: {
           id: "sval-home-favorites",
-          label: "Show pins on Sval Home",
+          label: text("settings-new-tabs-favorites"),
         },
       },
     ],
@@ -473,17 +480,19 @@ function registerConfirmations() {
     headingLevel: 2,
     icon: "confirmations",
     controlAttrs: {
-      label: "Confirmations",
-      searchkeywords: "quit warn confirm ask tabs",
+      label: text("settings-confirmations-label"),
+      searchkeywords: text("settings-confirmations-keywords"),
     },
     items: [
       {
         id: "warnOnQuitKey",
-        controlAttrs: { label: `Ask before quitting with ${quitKey}` },
+        controlAttrs: {
+          label: text("settings-confirmations-quit", { key: quitKey }),
+        },
       },
       {
         id: "warnOpenMany",
-        controlAttrs: { label: "Ask before opening many tabs at once" },
+        controlAttrs: { label: text("settings-confirmations-many-tabs") },
       },
     ],
   });
@@ -509,19 +518,19 @@ function registerMedia() {
       ],
       {
         pictureInPictureToggleEnabled: [
-          "Show the Picture-in-Picture button on videos",
-          "Picture-in-Picture plays a video in a small window that stays on top of your other windows.",
+          text("settings-media-pip-label"),
+          text("settings-media-pip-description"),
         ],
         pictureInPictureEnableWhenSwitchingTabs: [
-          "Move a playing video to Picture-in-Picture when you switch tabs",
+          text("settings-media-pip-switching"),
         ],
         playDRMContent: [
-          "Play copy-protected video (DRM)",
-          "Streaming services such as Netflix need DRM to play video. Sval downloads Google's Widevine software when you turn DRM on.",
+          text("settings-media-drm-label"),
+          text("settings-media-drm-description"),
         ],
         mediaControlToggleEnabled: [
-          "Control what's playing with media keys",
-          "The play, pause, and skip keys on your keyboard or headset work in Sval, even while you're in another app.",
+          text("settings-media-keys-label"),
+          text("settings-media-keys-description"),
         ],
       }
     ),
@@ -534,21 +543,20 @@ function registerMedia() {
  */
 function registerAccessibility() {
   registerAs("svalZoom", "zoom", "zoom", {
-    label: "Zoom",
-    description: "Websites open at this size.",
+    label: text("settings-zoom-label"),
+    description: text("settings-zoom-description"),
     // Zooming the text alone breaks the layout of pages built for zooming
     // the whole page.
     omit: ["zoomText", "zoomWarning"],
-    words: { defaultZoom: ["Default zoom"] },
+    words: { defaultZoom: [text("settings-zoom-default")] },
   });
   registerAs("svalFonts", "fonts", "fonts", {
-    label: "Fonts",
-    description:
-      "Websites use this font and size when they don't choose their own.",
+    label: text("settings-fonts-label"),
+    description: text("settings-fonts-description"),
     words: {
-      defaultFont: ["Font"],
-      defaultFontSize: ["Size"],
-      advancedFonts: ["More font settings"],
+      defaultFont: [text("settings-fonts-font")],
+      defaultFontSize: [text("settings-fonts-size")],
+      advancedFonts: [text("settings-fonts-more")],
     },
   });
   const contrast = SettingGroupManager.get("contrast");
@@ -558,17 +566,16 @@ function registerAccessibility() {
     icon: "contrast",
     controlAttrs: {
       ...contrast.controlAttrs,
-      label: "Colors and links",
-      description:
-        "For steadier contrast, Sval can show every website in colors you choose.",
+      label: text("settings-colors-label"),
+      description: text("settings-colors-description"),
     },
     items: [
       ...reworded(contrast.items, {
-        contrastControlSettings: ["Replace websites' colors with yours"],
-        contrastSettingsAuto: ["Only when your system asks for more contrast"],
-        contrastSettingsOff: ["Never"],
-        contrastSettingsOn: ["Always"],
-        colors: ["Choose colors…"],
+        contrastControlSettings: [text("settings-colors-replace")],
+        contrastSettingsAuto: [text("settings-colors-replace-auto")],
+        contrastSettingsOff: [text("settings-colors-replace-never")],
+        contrastSettingsOn: [text("settings-colors-replace-always")],
+        colors: [text("settings-colors-choose")],
       }),
       itemOf("motionAndLink", "alwaysUnderlineLinks"),
     ],
@@ -577,15 +584,15 @@ function registerAccessibility() {
     headingLevel: 2,
     icon: "scroll-wheel",
     controlAttrs: {
-      label: "Scrolling",
-      searchkeywords: "smooth scrolling autoscroll",
+      label: text("settings-scrolling-label"),
+      searchkeywords: text("settings-scrolling-keywords"),
     },
     items: [
       itemOf("motionAndLink", "useSmoothScrolling"),
       worded(
         itemOf("keyboardAndScrolling", "useAutoScroll"),
-        "Use autoscrolling",
-        "Click the middle mouse button on a page, then move the pointer to scroll."
+        text("settings-scrolling-autoscroll-label"),
+        text("settings-scrolling-autoscroll-description")
       ),
     ],
   });
@@ -593,19 +600,19 @@ function registerAccessibility() {
     headingLevel: 2,
     icon: "keyboard",
     controlAttrs: {
-      label: "Keyboard on web pages",
-      searchkeywords: "tab key focus cursor keys caret find as you type",
+      label: text("settings-keyboard-nav-label"),
+      searchkeywords: text("settings-keyboard-nav-keywords"),
     },
     items: [
       itemOf("keyboardAndScrolling", "useFullKeyboardNavigation"),
       worded(
         itemOf("pageNavigation", "useCursorNavigation"),
-        "Move through pages with a text cursor",
-        "The arrow keys move a cursor through a page's text, as they do in a document."
+        text("settings-keyboard-nav-caret-label"),
+        text("settings-keyboard-nav-caret-description")
       ),
       worded(
         itemOf("pageNavigation", "searchStartTyping"),
-        "Find text on a page as soon as you start typing"
+        text("settings-keyboard-nav-find-typing")
       ),
     ],
   });
@@ -617,38 +624,32 @@ function registerAccessibility() {
  */
 function registerFirefoxSections() {
   registerAs("svalDownloadFolder", "downloads", "folder", {
-    label: "Saving downloads",
-    description: "Sval saves downloads in this folder.",
-    words: { alwaysAsk: ["Ask where to save each file"] },
+    label: text("settings-downloads-folder-label"),
+    description: text("settings-downloads-folder-description"),
+    words: { alwaysAsk: [text("settings-downloads-always-ask")] },
   });
   registerAs("svalFileTypes", "applications", "files", {
-    label: "Files and apps",
-    description:
-      "Choose what Sval does with each kind of file, and with links that open another app, such as email links.",
+    label: text("settings-file-types-label"),
+    description: text("settings-file-types-description"),
     words: {
-      handleNewFileTypes: ["For every other kind of file"],
+      handleNewFileTypes: [text("settings-file-types-other")],
       // The choice's two options, by their values.
-      false: ["Save the file"],
-      true: ["Ask whether to open or save the file"],
+      false: [text("settings-file-types-other-save")],
+      true: [text("settings-file-types-other-ask")],
     },
   });
   registerAs("svalHttpsOnly", "httpsOnly", "protection-on", {
-    label: "Secure connections",
-    description:
-      "A secure connection keeps others on your network from reading or changing a page. Asking before a site loads without one is called HTTPS-Only Mode.",
+    label: text("settings-https-label"),
+    description: text("settings-https-description"),
     words: {
-      httpsOnlyRadioGroup: [
-        "Ask before loading a site that has no secure connection",
-      ],
-      httpsOnlyRadioEnabled: ["In every window"],
-      httpsOnlyRadioEnabledPBM: ["Only in private windows"],
+      httpsOnlyRadioGroup: [text("settings-https-ask")],
+      httpsOnlyRadioEnabled: [text("settings-https-ask-every-window")],
+      httpsOnlyRadioEnabledPBM: [text("settings-https-ask-private")],
       httpsOnlyRadioDisabled: [
-        "Never",
-        "Sval still uses a secure connection for some sites.",
+        text("settings-https-ask-never"),
+        text("settings-https-ask-never-description"),
       ],
-      httpsOnlyExceptionButton: [
-        "Sites allowed to load without a secure connection",
-      ],
+      httpsOnlyExceptionButton: [text("settings-https-exceptions")],
     },
   });
   // The warning that the protection is off heads the section, over the
@@ -665,9 +666,8 @@ function registerFirefoxSections() {
     icon: "warning",
     controlAttrs: {
       ...dangerous.controlAttrs,
-      label: "Dangerous sites and downloads",
-      description:
-        "Sval checks sites and downloads against lists of known scams and harmful software.",
+      label: text("settings-dangerous-label"),
+      description: text("settings-dangerous-description"),
     },
     items: [
       worded(
@@ -675,69 +675,66 @@ function registerFirefoxSections() {
           ...itemOf("browsingProtection", WARNING),
           controlAttrs: warningAttrs,
         },
-        "With any of these off, you have less protection from scams, harmful sites, and dangerous downloads."
+        text("settings-dangerous-warning")
       ),
       ...reworded(
         dangerous.items.filter(item => item.id !== WARNING),
         {
-          enableSafeBrowsing: ["Block dangerous and deceptive sites"],
-          blockDownloads: ["Block dangerous downloads"],
-          blockUncommonUnwanted: ["Warn about unwanted and uncommon software"],
+          enableSafeBrowsing: [text("settings-dangerous-sites")],
+          blockDownloads: [text("settings-dangerous-downloads")],
+          blockUncommonUnwanted: [text("settings-dangerous-uncommon")],
         }
       ),
     ],
   });
   registerAs("svalHistory", "history2", "history", {
-    label: "History",
-    description: "Choose what Sval remembers after you close it.",
+    label: text("settings-history-label"),
+    description: text("settings-history-description"),
     words: {
-      remember: ["Remember history"],
-      custom: ["Remember only what you choose"],
+      remember: [text("settings-history-remember")],
+      custom: [text("settings-history-custom")],
       dontremember: [
-        "Never remember history",
-        "Sval stops saving the pages you visit, your downloads, and what you type in search boxes and forms. History already saved stays until you clear it.",
+        text("settings-history-never"),
+        text("settings-history-never-description"),
       ],
     },
   });
   registerAs("svalHistoryChoices", "historyAdvanced", "history", {
-    label: "What Sval remembers",
-    description:
-      "Choose whether Sval saves your browsing, download, search, and form history.",
+    label: text("settings-history-choices-label"),
+    description: text("settings-history-choices-description"),
     // Private windows are a card of their own, and no history setting.
     omit: ["privateBrowsingAutoStart"],
   });
   registerAs("svalCertificates", "certificates", "certificate", {
-    label: "Certificates",
-    description:
-      "A certificate proves that a secure connection reaches the real website.",
+    label: text("settings-certificates-label"),
+    description: text("settings-certificates-description"),
     unlinked: ["svalCertificates", "certEnableThirdPartyToggle"],
     words: {
       certEnableThirdPartyToggle: [
-        "Trust the root certificates installed on this computer",
-        "Security software and work computers install certificates of their own to check secure connections.",
+        text("settings-certificates-third-party-label"),
+        text("settings-certificates-third-party-description"),
       ],
     },
   });
   registerAs("svalProxy", "networkProxy", "proxy", {
-    label: "Proxy",
-    description:
-      "A proxy stands between Sval and the internet, such as one your workplace runs.",
+    label: text("settings-proxy-label"),
+    description: text("settings-proxy-description"),
     unlinked: ["svalProxy"],
   });
   registerAs("svalAppUpdates", "updates", "update", {
-    words: { installationFieldset: ["Installing updates"] },
+    words: { installationFieldset: [text("settings-updates-installing")] },
   });
   const community = [
     [
       "svalReddit",
       "reddit",
-      "r/Sval on Reddit",
+      text("settings-help-reddit"),
       "https://www.reddit.com/r/Sval/",
     ],
     [
       "svalBluesky",
       "bluesky",
-      "Sval on Bluesky",
+      text("settings-help-bluesky"),
       "https://bsky.app/profile/sval-browser.bsky.social",
     ],
   ];
@@ -745,10 +742,10 @@ function registerFirefoxSections() {
     Preferences.addSetting({ id });
   }
   registerAs("svalHelp", "support", "help", {
-    label: "Help",
+    label: text("settings-help-label"),
     words: {
-      supportGetHelp: ["Sval's documentation"],
-      supportPrivacy: ["Privacy policy"],
+      supportGetHelp: [text("settings-help-docs")],
+      supportPrivacy: [text("settings-help-privacy")],
     },
     added: {
       supportLinksGroup: community.map(([id, logo, label, href]) => ({
@@ -760,9 +757,8 @@ function registerFirefoxSections() {
     },
   });
   registerAs("svalImportExport", "importBrowserData", "import", {
-    label: "Import and export",
-    description:
-      "Bring your tabs, Favorites, and history from another browser, or take them to another browser.",
+    label: text("settings-import-export-label"),
+    description: text("settings-import-export-description"),
   });
 }
 
@@ -799,34 +795,36 @@ function registerAppearance() {
     icon: "theme-auto",
     controlAttrs: {
       ...group.controlAttrs,
-      label: "Theme",
-      description:
-        "Choose light or dark for Sval and for websites that have a dark version.",
+      label: text("settings-theme-label"),
+      description: text("settings-theme-description"),
     },
     items: [
-      ...reworded(group.items, { auto: ["Follow system"] }),
+      ...reworded(group.items, {
+        auto: [text("settings-theme-follow-system")],
+      }),
       {
         id: "svalDesktopTheme",
         controlAttrs: {
           id: "sval-desktop-theme",
-          label: "Use Omarchy's theme colors",
-          description:
-            "Sval's windows start from your Omarchy theme's background and fade into each Workspace's color.",
+          label: text("settings-theme-omarchy-label"),
+          description: text("settings-theme-omarchy-description"),
         },
       },
       {
         id: "svalTransparency",
         controlAttrs: {
           id: "sval-transparency",
-          label: "Show Workspace transparency",
-          description:
-            "Turn this setting off to make Sval's windows, menus, and dialogs solid on this device, so Sval uses less of your computer's graphics chip.",
+          label: text("settings-theme-transparency-label"),
+          description: text("settings-theme-transparency-description"),
         },
       },
       {
         id: "svalManageThemes",
         control: "moz-box-button",
-        controlAttrs: { id: "sval-manage-themes", label: "Manage themes" },
+        controlAttrs: {
+          id: "sval-manage-themes",
+          label: text("settings-theme-manage"),
+        },
       },
     ],
   });
@@ -842,17 +840,16 @@ function registerAddressBarSuggestions() {
   const group = SettingGroupManager.get("firefoxSuggest");
   const [fieldset] = group.items;
   const words = {
-    topSitesSuggestion: ["Frequent sites"],
-    enableRecentSearches: ["Recent searches"],
+    topSitesSuggestion: [text("settings-search-before-frequent")],
+    enableRecentSearches: [text("settings-search-before-recent")],
   };
   SettingGroupManager.registerGroup("svalAddressBarSuggestions", {
     subcategory: group.subcategory,
     icon: "history",
     controlAttrs: {
-      label: "Before you type",
-      description:
-        "Choose what the Launcher lists with your recent tabs before you type.",
-      searchkeywords: "address bar launcher empty frequent sites recent",
+      label: text("settings-search-before-label"),
+      description: text("settings-search-before-description"),
+      searchkeywords: text("settings-search-before-keywords"),
     },
     items: reworded(
       fieldset.items.filter(item => Object.hasOwn(words, item.id)),
@@ -875,10 +872,9 @@ function registerSearch() {
     headingLevel: 2,
     icon: "search",
     controlAttrs: {
-      label: "Search engines",
-      description:
-        "To search with another engine, type the engine's keyword in the Launcher, then your search.",
-      searchkeywords: "default search engine shortcuts keywords",
+      label: text("settings-search-engines-label"),
+      description: text("settings-search-engines-description"),
+      searchkeywords: text("settings-search-engines-keywords"),
     },
     items: [
       ...engine.items
@@ -890,7 +886,7 @@ function registerSearch() {
                 l10nId: undefined,
                 controlAttrs: {
                   ...item.controlAttrs,
-                  label: "Default search engine",
+                  label: text("settings-search-engines-default"),
                 },
               }
             : item
@@ -928,9 +924,9 @@ function websiteLanguageItems() {
           label: `${language.displayName} [${language.code}]`,
         }));
       const args = {
-        title: "Add a language",
-        placeholder: "Search languages",
-        none: "No languages match.",
+        title: text("settings-website-language-add-title"),
+        placeholder: text("settings-website-language-add-placeholder"),
+        none: text("settings-website-language-add-none"),
         items,
       };
       await lazy.openSvalDialogPage(
@@ -956,14 +952,14 @@ function websiteLanguageItems() {
             l10nId: undefined,
             controlAttrs: {
               ...option.controlAttrs,
-              label: "Languages, in order",
+              label: text("settings-website-language-order"),
             },
             items: [
               {
                 id: "svalAddWebsiteLanguage",
                 control: "moz-button",
                 slot: "actions",
-                controlAttrs: { label: "Add language" },
+                controlAttrs: { label: text("settings-website-language-add") },
               },
             ],
           }
@@ -1022,12 +1018,15 @@ function spellCheckItems() {
             id: "svalDictionariesHeader",
             control: "moz-box-item",
             slot: "header",
-            controlAttrs: { label: "Installed dictionaries" },
+            controlAttrs: { label: text("settings-spelling-installed") },
           },
           ...builtIn.map((language, i) => ({
             id: `svalBuiltInDictionary-${i}`,
             control: "moz-box-item",
-            controlAttrs: { label: language, description: "Comes with Sval" },
+            controlAttrs: {
+              label: language,
+              description: text("settings-spelling-built-in"),
+            },
           })),
           ...dictionaries.map(addon => ({
             id: `svalDictionary-${addon.id}`,
@@ -1039,7 +1038,9 @@ function spellCheckItems() {
                 slot: "actions",
                 iconSrc: "chrome://global/skin/icons/delete.svg",
                 controlAttrs: {
-                  "aria-label": `Remove ${addon.name}`,
+                  "aria-label": text("settings-spelling-remove", {
+                    name: addon.name,
+                  }),
                   action: "remove",
                   addonid: addon.id,
                 },
@@ -1063,7 +1064,9 @@ function spellCheckItems() {
   return [
     first,
     { id: "svalDictionaries", control: "moz-box-group" },
-    ...reworded(rest, { downloadDictionaries: ["Get more dictionaries"] }),
+    ...reworded(rest, {
+      downloadDictionaries: [text("settings-spelling-more")],
+    }),
   ];
 }
 
@@ -1073,18 +1076,17 @@ function spellCheckItems() {
  */
 function registerLanguage() {
   registerAs("svalBrowserLanguage", "browserLanguage", "language", {
-    label: "Sval's language",
-    description: "The language of Sval's menus, messages, and notifications.",
-    words: { browserLanguagePreferred: ["Language"] },
+    label: text("settings-language-label"),
+    description: text("settings-language-description"),
+    words: { browserLanguagePreferred: [text("settings-language-preferred")] },
   });
   SettingGroupManager.registerGroup("svalWebsiteLanguage", {
     headingLevel: 2,
     icon: "sites",
     controlAttrs: {
-      label: "Website language",
-      description:
-        "Websites that come in several languages use the first language on this list. To let websites fall back to the others, turn on Tell sites all your languages in Privacy and protection › Fingerprinting.",
-      searchkeywords: "language locale websites pages",
+      label: text("settings-website-language-label"),
+      description: text("settings-website-language-description"),
+      searchkeywords: text("settings-website-language-keywords"),
     },
     items: websiteLanguageItems(),
   });
@@ -1092,8 +1094,8 @@ function registerLanguage() {
     headingLevel: 2,
     icon: "spellcheck",
     controlAttrs: {
-      label: "Spelling",
-      searchkeywords: "spell check dictionary dictionaries",
+      label: text("settings-spelling-label"),
+      searchkeywords: text("settings-spelling-keywords"),
     },
     items: spellCheckItems(),
   });

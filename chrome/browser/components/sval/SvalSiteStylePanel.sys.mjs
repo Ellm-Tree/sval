@@ -20,10 +20,7 @@ import {
   keepsLine,
   scopeChoices,
 } from "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs";
-import {
-  STYLE_KEY,
-  STYLE_NAME,
-} from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
+import { STYLE_KEY } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
 import {
   ADJUSTMENTS,
   DEFAULT_COMPLEMENT,
@@ -1017,7 +1014,6 @@ const panels = new WeakMap();
 
 export const SvalSiteStylePanel = {
   STYLE_KEY,
-  STYLE_NAME,
 
   /**
    * The command's name in the menu bar's Tab menu and the page context menu,

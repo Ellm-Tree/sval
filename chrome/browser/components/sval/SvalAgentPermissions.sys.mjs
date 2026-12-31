@@ -54,9 +54,9 @@ import {
 } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
   alertOnce,
+  allowOrDeny,
   answerOf,
   awaitAnswer,
-  CHOICES,
   scopeMenuOf,
 } from "moz-src:///browser/components/sval/SvalAgentAsk.sys.mjs";
 import {
@@ -74,46 +74,48 @@ import {
 import { decideCall } from "moz-src:///browser/components/sval/SvalAgentPageTools.sys.mjs";
 import { inUploadFolders } from "moz-src:///browser/components/sval/SvalAgentUploads.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/agents.ftl");
 
 /**
- * The upload alert's choice of what "Always allow" covers,
- * "This folder only" first and by default.
+ * @returns {object} The upload alert's choice of what "Always allow" covers,
+ *   "This folder only" first and by default.
  */
-const UPLOAD_SCOPES = Object.freeze({
-  label: "Always allow covers",
+const uploadScopes = () => ({
+  label: text("agents-ask-uploads-covers"),
   value: "folder",
-  choices: Object.freeze([
-    Object.freeze({ id: "folder", label: "This folder only" }),
-    Object.freeze({
-      id: "subfolders",
-      label: "This folder and the folders inside it",
-    }),
-  ]),
+  choices: [
+    { id: "folder", label: text("agents-ask-uploads-folder-only") },
+    { id: "subfolders", label: text("agents-ask-uploads-subfolders") },
+  ],
 });
 
-const SITE_CHOICES = Object.freeze([
-  CHOICES[0],
-  Object.freeze({ id: "allow_all", label: "Allow all sites" }),
-  CHOICES[1],
-]);
+/** @returns {object[]} Allow, Allow all sites and Deny. */
+const siteChoices = () => {
+  const [allow, deny] = allowOrDeny();
+  return [
+    allow,
+    { id: "allow_all", label: text("agents-ask-allow-all-sites") },
+    deny,
+  ];
+};
 
 /**
- * How the alert about a local site names where it is (`localPlaceOf`). It
- * offers no "Allow all sites": a local site with no rule asks whatever the
- * default (spec §5.2), so only a rule for the site answers it.
+ * The question of the alert about a local site, by where the site is
+ * (`localPlaceOf`). It offers no "Allow all sites": a local site with no
+ * rule asks whatever the default (spec §5.2), so only a rule for the site
+ * answers it.
  */
-const PLACE_WORDS = Object.freeze({
-  computer: "a service on this computer",
-  network: "a device on your local network",
+const PLACE_QUESTIONS = Object.freeze({
+  computer: "agents-ask-site-computer",
+  network: "agents-ask-site-network",
 });
 
 /** The most tool names a site alert names (site-tools spec §4.2). */
 const MAX_TOOLS_SHOWN = 10;
 
 const ALLOWS = new Set(["allow", "allow_always"]);
-
-/** @returns {object[]} Allow and Deny, for an alert to add to. */
-const allowOrDeny = () => CHOICES.map(c => ({ ...c }));
 
 /**
  * @param {string} allow
@@ -151,10 +153,11 @@ export const SITE = {
   shares: ({ site }) => [site],
   alert: (agent, { site, place }) => ({
     kind: place ? `site-${place}` : "site",
-    question: place
-      ? `Agent “${agent.label}” wants to open ${site}, ${PLACE_WORDS[place]}.`
-      : `Agent “${agent.label}” wants to open ${site}.`,
-    choices: (place ? CHOICES : SITE_CHOICES).map(c => ({ ...c })),
+    question: text(place ? PLACE_QUESTIONS[place] : "agents-ask-site", {
+      agent: agent.label,
+      site,
+    }),
+    choices: place ? allowOrDeny() : siteChoices(),
   }),
   allows: new Set(["allow", "allow_all"]),
   decidesItself: true,
@@ -237,12 +240,15 @@ export const DOWNLOADS = {
   shares: ({ site, action }) => [site, action],
   alert: (agent, { site }, scope) => ({
     kind: "downloads",
-    question: `Agent “${agent.label}” wants to download files from ${site}.`,
+    question: text("agents-ask-downloads", { agent: agent.label, site }),
     choices: scope
-      ? withAlways("Always allow downloads", "Always deny downloads")
+      ? withAlways(
+          text("agents-ask-downloads-always-allow"),
+          text("agents-ask-downloads-always-deny")
+        )
       : withAlways(
-          `Always allow downloads from ${site}`,
-          `Always deny downloads from ${site}`
+          text("agents-ask-downloads-always-allow-site", { site }),
+          text("agents-ask-downloads-always-deny-site", { site })
         ),
   }),
   async record({ store, agent, choice, name, allowing }) {
@@ -279,16 +285,23 @@ export const UPLOADS = {
   shares: ({ site, filePaths }) => [site, filePaths],
   alert: (agent, { site, filePaths, folders }, scope) => ({
     kind: "uploads",
-    question: `Agent “${agent.label}” wants to upload files from your computer to ${site}.`,
-    detail: `Allow sends these files only. Always allow also lets ${agent.label} send ${site} files from ${folders.join(", ")} without asking again, as chosen below. Hidden files still ask. Now it asks to send:`,
+    question: text("agents-ask-uploads", { agent: agent.label, site }),
+    detail: text("agents-ask-uploads-detail", {
+      agent: agent.label,
+      site,
+      folders: folders.join(", "),
+    }),
     items: filePaths,
     choices: scope
-      ? withAlways("Always allow uploads", "Always deny uploads")
+      ? withAlways(
+          text("agents-ask-uploads-always-allow"),
+          text("agents-ask-uploads-always-deny")
+        )
       : withAlways(
-          `Always allow uploads to ${site}`,
-          `Always deny uploads to ${site}`
+          text("agents-ask-uploads-always-allow-site", { site }),
+          text("agents-ask-uploads-always-deny-site", { site })
         ),
-    options: UPLOAD_SCOPES,
+    options: uploadScopes(),
   }),
   async record({ store, agent, subject, choice, name, option }) {
     const { agentId } = agent;
@@ -328,17 +341,15 @@ export const DEVTOOLS = {
   name: "devtools",
   decide: onSite("devtools"),
   shares: ({ site }) => [site],
-  alert: (agent, { site }, scope) => {
-    const reads = `${agent.label} can read the console messages and network traffic of ${site}'s pages, and run scripts on those pages. Console messages, network traffic, and scripts can all reach account details, sign-in codes, or what you type.`;
-    return {
-      kind: "devtools",
-      question: `Agent “${agent.label}” wants to use developer tools on ${site}.`,
-      detail: scope
-        ? `${reads} Sval remembers your answer. You can change it in Settings › Agents.`
-        : `${reads} Sval remembers your answer for ${site}. You can change it in Settings › Agents.`,
-      choices: allowOrDeny(),
-    };
-  },
+  alert: (agent, { site }, scope) => ({
+    kind: "devtools",
+    question: text("agents-ask-devtools", { agent: agent.label, site }),
+    detail: text(
+      scope ? "agents-ask-devtools-detail" : "agents-ask-devtools-detail-site",
+      { agent: agent.label, site }
+    ),
+    choices: allowOrDeny(),
+  }),
   allows: new Set(["allow"]),
   async record({ store, agent, name, allowing }) {
     const value = allowing ? "allow" : "deny";
@@ -369,10 +380,10 @@ export const MARKUP = {
   shares: ({ site }) => [site],
   alert: (agent, { site }, scope) => ({
     kind: "markup",
-    question: `Agent “${agent.label}” wants to read and add Markup Notes on ${site}.`,
+    question: text("agents-ask-markup", { agent: agent.label, site }),
     detail: scope
-      ? "Sval remembers your answer. You can change it in Settings › Agents."
-      : `Sval remembers your answer for ${site}. You can change it in Settings › Agents.`,
+      ? text("agents-ask-remembered")
+      : text("agents-ask-remembered-site", { site }),
     choices: allowOrDeny(),
   }),
   allows: new Set(["allow"]),
@@ -404,9 +415,8 @@ export const REMOVE_NOTES = {
   shares: () => [],
   alert: agent => ({
     kind: "notes",
-    question: `Agent “${agent.label}” wants to remove Markup Notes it didn't add.`,
-    detail:
-      "Sval remembers your answer. You can change it in Settings › Agents.",
+    question: text("agents-ask-remove-notes", { agent: agent.label }),
+    detail: text("agents-ask-remembered"),
     choices: allowOrDeny(),
   }),
   allows: new Set(["allow"]),
@@ -450,18 +460,22 @@ export const APP = {
     return appPermissionFor(policy, site, scheme) ?? "ask";
   },
   alert(agent, { site, scheme, uri, appName }, scope) {
-    const from = scope ? "" : ` from ${site}`;
     return {
       kind: "app",
-      question: `Agent “${agent.label}” wants to open an app from ${site}.`,
+      question: text("agents-ask-app", { agent: agent.label, site }),
       detail: appName
-        ? `${site} asks to open a ${scheme} link with ${appName}. Allow opens this link only:`
-        : `${site} asks to open a ${scheme} link in another app. Allow opens this link only:`,
+        ? text("agents-ask-app-detail-named", { site, scheme, app: appName })
+        : text("agents-ask-app-detail", { site, scheme }),
       items: [uri.spec],
-      choices: withAlways(
-        `Always allow ${scheme} links${from}`,
-        `Always deny ${scheme} links${from}`
-      ),
+      choices: scope
+        ? withAlways(
+            text("agents-ask-app-always-allow", { scheme }),
+            text("agents-ask-app-always-deny", { scheme })
+          )
+        : withAlways(
+            text("agents-ask-app-always-allow-site", { scheme, site }),
+            text("agents-ask-app-always-deny-site", { scheme, site })
+          ),
     };
   },
   async record({ store, agent, subject, choice, name, allowing }) {
@@ -494,16 +508,22 @@ export const SITE_TOOLS = {
   },
   shares: ({ site }) => [site],
   alert(agent, { site, names }) {
-    const shown = names.slice(0, MAX_TOOLS_SHOWN).join(", ");
-    const more =
-      names.length > MAX_TOOLS_SHOWN
-        ? ` and ${names.length - MAX_TOOLS_SHOWN} more`
-        : "";
-    const count = names.length === 1 ? "1 tool" : `${names.length} tools`;
+    const said = {
+      site,
+      agent: agent.label,
+      count: names.length,
+      tools: names.slice(0, MAX_TOOLS_SHOWN).join(", "),
+    };
     return {
       kind: "page-tools",
-      question: `${site} offers ${count} to agent “${agent.label}”: ${shown}${more}. Let ${agent.label} see and use them?`,
-      detail: `${site} wrote these tools and their descriptions. Sval still asks before a tool sends anything your settings for ${site} ask about.`,
+      question:
+        names.length > MAX_TOOLS_SHOWN
+          ? text("agents-ask-tools-more", {
+              ...said,
+              more: names.length - MAX_TOOLS_SHOWN,
+            })
+          : text("agents-ask-tools", said),
+      detail: text("agents-ask-tools-detail", { site }),
       choices: allowOrDeny(),
     };
   },
@@ -567,21 +587,33 @@ export const SITE_TOOL_CALL = {
       choices.push({
         id: "allow_always",
         label: scope
-          ? `Always allow "${tool.name}"`
-          : `Always allow "${tool.name}" on ${site}`,
+          ? text("agents-ask-tool-always-allow", { tool: tool.name })
+          : text("agents-ask-tool-always-allow-site", {
+              tool: tool.name,
+              site,
+            }),
       });
     }
     choices.push({
       id: "deny_always",
       label: scope
-        ? "Always deny this site's tools"
-        : `Always deny ${site}'s tools`,
+        ? text("agents-ask-tools-always-deny")
+        : text("agents-ask-tools-always-deny-site", { site }),
     });
     return {
       kind: "page-tool-call",
-      question: `Agent “${agent.label}” wants to use ${site}'s tool "${tool.name}".`,
-      detail: `${site}'s own code runs this tool, and it can do anything your account on ${site} can do. ${site} describes it as: ${tool.description || "(no description)"}`,
-      items: [`It would send: ${sent}`],
+      question: text("agents-ask-tool-call", {
+        agent: agent.label,
+        site,
+        tool: tool.name,
+      }),
+      detail: tool.description
+        ? text("agents-ask-tool-call-detail", {
+            site,
+            description: tool.description,
+          })
+        : text("agents-ask-tool-call-detail-undescribed", { site }),
+      items: [text("agents-ask-tool-call-sends", { sent })],
       choices,
     };
   },

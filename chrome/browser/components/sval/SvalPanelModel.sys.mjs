@@ -1428,19 +1428,6 @@ export function chosenContainer(ok, answer, kind = "workspace") {
 }
 
 /**
- * The five skin tones an emoji's `tones` list is ordered by, light to dark.
- * Named, because the picker's tone control is nothing but swatches and spec
- * §10.5 forbids an action that only sight can reach.
- */
-export const SKIN_TONE_LABELS = Object.freeze([
-  "Light",
-  "Medium-light",
-  "Medium",
-  "Medium-dark",
-  "Dark",
-]);
-
-/**
  * The emoji in a picker group that match a search.
  *
  * Every whitespace-separated word of the query has to appear somewhere in the
@@ -3906,13 +3893,6 @@ export function fromBackupCode(typed) {
 export function syncFilesTooLarge() {
   return text("panel-sync-files-too-large");
 }
-
-/**
- * What Sval says about syncing with no shared folder chosen: it keeps the
- * user's workspaces in the profile and writes them nowhere else. The settings
- * page says it.
- */
-export const ON_THIS_DEVICE_ONLY = "On this device only";
 
 /**
  * How a last-synced time reads, or how its absence does.

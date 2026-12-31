@@ -17,11 +17,14 @@
 
 {
   const ui = window.SvalSettingsUI;
-  const { counted, currentSiteSession, inPrivateWindow } =
-    window.SvalSettingsHelpers;
+  const { currentSiteSession, inPrivateWindow } = window.SvalSettingsHelpers;
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings-sites.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     BLOCKING_TOPIC: "moz-src:///browser/components/sval/SvalBlocking.sys.mjs",
@@ -58,23 +61,23 @@
 
   /** The Sites card's filter. */
   const SITE_FILTERS = [
-    ["all", "All sites"],
-    ["off", "All protections off"],
-    ["fingerprinting", "Fingerprinting protection off"],
-    ["exceptions", "Fingerprinting exceptions"],
-    ["hidden", "Removed elements"],
-    ["js-allow", "JavaScript allowed"],
-    ["js-block", "JavaScript blocked"],
-    ["permissions", "With permissions"],
-    ["extensions", "With extension switches"],
+    ["all", text("settings-sites-filter-all")],
+    ["off", text("settings-sites-filter-off")],
+    ["fingerprinting", text("settings-sites-filter-fingerprinting")],
+    ["exceptions", text("settings-sites-filter-exceptions")],
+    ["hidden", text("settings-sites-filter-hidden")],
+    ["js-allow", text("settings-sites-filter-js-allow")],
+    ["js-block", text("settings-sites-filter-js-block")],
+    ["permissions", text("settings-sites-filter-permissions")],
+    ["extensions", text("settings-sites-filter-extensions")],
   ];
 
   /** A site's Protections choice. */
   const SITE_PROTECTIONS = [
-    ["on", "All protections on"],
-    ["full", "All protections on, without Mozilla's fix"],
-    ["fingerprinting", "Fingerprinting protection off"],
-    ["off", "All protections off"],
+    ["on", text("settings-sites-protections-on")],
+    ["full", text("settings-sites-protections-full")],
+    ["fingerprinting", text("settings-sites-protections-fingerprinting")],
+    ["off", text("settings-sites-protections-off")],
   ];
 
   const SvalSitesSettings = {
@@ -153,11 +156,7 @@
       // A private window's choices are its own, and go with it.
       if (inPrivateWindow() && !this._els.sitesPrivate.firstChild) {
         this._els.sitesPrivate.append(
-          ui._notice(
-            "note",
-            {},
-            "Sval keeps this private window's choices for each site until you close the window."
-          )
+          ui._notice("note", {}, text("settings-sites-private-note"))
         );
       }
 
@@ -240,10 +239,10 @@
       if (!rules.size) {
         body.append(
           ui._emptyState(
-            "No sites yet",
+            text("settings-sites-empty-title"),
             inPrivateWindow()
-              ? "A site is listed once you make a choice for the site in this window."
-              : "A site is listed once you make a choice for the site, or once Sval keeps the site's zoom level, spelling language, upload folder, cookies, or other data on this device."
+              ? text("settings-sites-empty-body-private")
+              : text("settings-sites-empty-body")
           )
         );
       } else {
@@ -275,7 +274,7 @@
         document,
         "sval-button",
         { size: "small", dataset: { svalKey: "add-site" } },
-        "Add site"
+        text("settings-sites-add")
       );
       add.addEventListener("click", () => {
         this._sitesView.adding = { text: "" };
@@ -285,11 +284,11 @@
       return ui._listTools({
         search: {
           id: "sval-sites-search",
-          label: "Find a site",
+          label: text("settings-sites-search"),
           value: view.q,
           // Only the list redraws, so the field keeps its caret.
-          onInput: text => {
-            this._sitesView.q = text;
+          onInput: typed => {
+            this._sitesView.q = typed;
             const rules = this._siteRules();
             const list = this._els.sitesBody.querySelector(".sval-sites-list");
             list?.replaceWith(this._siteList(rules));
@@ -298,12 +297,12 @@
         },
         filter: {
           id: "sval-sites-filter",
-          label: "Show",
+          label: text("settings-sites-filter-label"),
           options: [
             ...SITE_FILTERS,
-            ...lazy.MEDIA_CHOICES.map(([choice, words]) => [
+            ...lazy.MEDIA_CHOICES.map(([choice]) => [
               choice,
-              `Video and audio: ${words}`,
+              text("settings-sites-filter-media", { choice }),
             ]),
           ],
           value: view.filt,
@@ -377,7 +376,7 @@
       // host's level tells assistive technology it sits under its site.
       const list = htmlElement(document, "sval-list", {
         className: "sval-sites-rows",
-        attrs: { "aria-label": "Your sites" },
+        attrs: { "aria-label": text("settings-sites-list-label") },
       });
       for (const site of shown) {
         const hosts = hostsOf.get(site) ?? [];
@@ -398,17 +397,19 @@
             size: "small",
             dataset: { svalKey: "sites-clear" },
           },
-          "Show all sites"
+          text("settings-sites-show-all")
         );
         clear.addEventListener("click", () => {
           this._sitesView = { ...this._sitesView, q: "", filt: "all" };
           this._describeSites("sval-sites-search");
         });
         const empty = ui._emptyState(
-          q ? `No sites match "${view.q.trim()}"` : "No sites of this kind",
           q
-            ? "Check the spelling, or try another word."
-            : "Choose another kind of site to show."
+            ? text("settings-sites-no-match-title", { typed: view.q.trim() })
+            : text("settings-sites-no-kind-title"),
+          q
+            ? text("settings-sites-no-match-body")
+            : text("settings-sites-no-kind-body")
         );
         empty.append(clear);
         wrap.append(empty);
@@ -423,7 +424,9 @@
             className: "sval-agent-more",
             dataset: { svalKey: "sites-more" },
           },
-          `Show ${matches.length - shown.length} more`
+          text("settings-sites-show-more", {
+            count: matches.length - shown.length,
+          })
         );
         // The first row it shows takes its place.
         const first = matches[shown.length];
@@ -565,7 +568,7 @@
               },
             },
             window.SvalSitePageSettings._siteRowWords(differences, stored) ||
-              "Settings only for addresses on this site"
+              text("settings-sites-row-hosts-only")
           )
         )
       );
@@ -579,11 +582,16 @@
         className: "sval-sites-reset-cell",
       });
       if (resettable) {
-        let title = `Puts ${name} back to the defaults. Cookies and logins stay.`;
+        let title = text("settings-sites-remove-title", { site: name });
         if (site) {
-          title = `Removes the choices for ${name}. Everything comes from ${site} again.`;
+          title = text("settings-sites-remove-title-host", {
+            host: name,
+            site,
+          });
         } else if (hosts) {
-          title = `Puts ${name} back to the defaults. Addresses on ${name} keep their choices. Cookies and logins stay.`;
+          title = text("settings-sites-remove-title-with-hosts", {
+            site: name,
+          });
         }
         const reset = htmlElement(
           document,
@@ -593,9 +601,11 @@
             className: "sval-sites-reset",
             title,
             dataset: { svalKey: `remove-site:${name}` },
-            attrs: { "aria-label": `Remove choices for ${name}` },
+            attrs: {
+              "aria-label": text("settings-sites-remove-label", { site: name }),
+            },
           },
-          "Remove"
+          text("settings-sites-remove")
         );
         reset.addEventListener("click", () => {
           if (own.removed && !isPrivate) {
@@ -641,31 +651,31 @@
         );
         words.push([
           `exceptions:${chosen.map(e => e.id).join(",")}`,
-          `Fingerprinting exceptions: ${chosen.map(e => e.label).join(", ")}`,
+          text("settings-sites-differs-exceptions", {
+            list: chosen.map(e => e.label).join(", "),
+          }),
         ]);
       }
       if (rule.insecure) {
-        words.push([
-          "insecure",
-          "Opens without a warning when it isn't secure",
-        ]);
+        words.push(["insecure", text("settings-sites-differs-insecure")]);
       }
       if (rule.media) {
-        const media = new Map(lazy.MEDIA_CHOICES).get(rule.media);
         words.push([
           `media:${rule.media}`,
-          `Video and audio: ${media.toLowerCase()}`,
+          text("settings-sites-differs-media", { choice: rule.media }),
         ]);
       }
       const js = own.javascript;
       if (js) {
         words.push([
           `javascript:${js}`,
-          js === "allow" ? "JavaScript allowed" : "JavaScript blocked",
+          js === "allow"
+            ? text("settings-sites-differs-js-allow")
+            : text("settings-sites-differs-js-block"),
         ]);
       }
       if (own.style) {
-        words.push(["style", "Colorshift"]);
+        words.push(["style", text("settings-sites-differs-colorshift")]);
       }
       const origins = new Set(
         lazy.siteOrigins(site, ["https", "http"]).map(uri => uri.prePath)
@@ -685,17 +695,20 @@
       if (lines.length) {
         words.push([
           `removed:${lines.length}`,
-          counted(lines.length, "removed element"),
+          text("settings-sites-differs-removed", { count: lines.length }),
         ]);
       }
       for (const [id, state] of own.switches ?? []) {
         const extension = WebExtensionPolicy.getByID(id)?.name ?? id;
-        words.push([`extension:${id}:${state}`, `${extension} ${state}`]);
+        words.push([
+          `extension:${id}:${state}`,
+          text("settings-sites-differs-extension", { name: extension, state }),
+        ]);
       }
       if (shown.length) {
         words.push([
           `shown:${shown.length}`,
-          counted(shown.length, "element shown again"),
+          text("settings-sites-differs-shown", { count: shown.length }),
         ]);
       }
       return words;
@@ -712,19 +725,19 @@
       return ui._addRow({
         id: "sval-sites-add-input",
         key: "adding-site",
-        label: "Site or address",
-        name: "Add a site",
+        label: text("settings-sites-add-field"),
+        name: text("settings-sites-add-name"),
         placeholder: "ebay.co.uk",
         text: this._sitesView.adding.text,
-        read: text => {
-          const read = lazy.addressOfEntry(text);
+        read: typed => {
+          const read = lazy.addressOfEntry(typed);
           if (read.error === "empty") {
-            return { can: false, words: "Type a site, or paste an address." };
+            return { can: false, words: text("settings-sites-add-empty") };
           }
           if (!read.site) {
             return {
               can: false,
-              error: "Enter a site like ebay.co.uk, or paste an address.",
+              error: text("settings-sites-add-invalid"),
             };
           }
           const scope = lazy.scopeOfName(read.address);
@@ -732,14 +745,14 @@
             can: true,
             words: scope.choice
               ? lazy.coversWords(scope.host)
-              : `Settings for ${read.site} cover every address on ${read.site}.`,
+              : text("settings-sites-add-covers", { site: read.site }),
           };
         },
-        onInput: text => {
-          this._sitesView.adding = { text };
+        onInput: typed => {
+          this._sitesView.adding = { text: typed };
         },
-        onAdd: text => {
-          const read = lazy.addressOfEntry(text);
+        onAdd: typed => {
+          const read = lazy.addressOfEntry(typed);
           this._sitesView = { ...this._sitesView, adding: null };
           this._describeSites();
           // A host or a port with a choice of its own opens at its scope on
@@ -785,7 +798,7 @@
             document,
             "span",
             { className: "sval-note sval-sites-hidden-sub" },
-            "Stops a download"
+            text("settings-sites-hidden-network")
           )
         );
       }
@@ -803,9 +816,13 @@
             size: "small",
             className: "sval-sites-hidden-show",
             dataset: { svalKey: `hidden-show:${site}:${at}` },
-            attrs: { "aria-label": `Show ${entry.shown} again` },
+            attrs: {
+              "aria-label": text("settings-sites-hidden-show-label", {
+                rule: entry.shown,
+              }),
+            },
           },
-          "Show again"
+          text("settings-sites-hidden-show")
         );
         show.addEventListener("click", showAgain);
         row.append(show);
@@ -822,7 +839,7 @@
         document,
         "sval-link",
         { className: "sval-sites-hidden-open", href: "#privacy" },
-        "Open in My filters"
+        text("settings-sites-hidden-open")
       );
       link.addEventListener("click", event => {
         event.preventDefault();
@@ -901,16 +918,11 @@
         lazy.SvalSiteProtections.rules(currentSiteSession()).get(site)
           ?.exceptions?.length ?? 0;
       const { answer } = window.SvalBlockingSettings._ask({
-        title: `Remove choices for ${site}?`,
-        body:
-          `${site}'s choices ` +
-          (exceptions ? "and fingerprinting exceptions " : "") +
-          `go back to the defaults, and Sval deletes ${site}'s ` +
-          (count === 1
-            ? "removed-element rule"
-            : `${count} removed-element rules`) +
-          " from My filters.",
-        ok: `Remove and delete ${counted(count, "rule")}`,
+        title: text("settings-sites-reset-title", { site }),
+        body: exceptions
+          ? text("settings-sites-reset-body-exceptions", { site, count })
+          : text("settings-sites-reset-body", { site, count }),
+        ok: text("settings-sites-reset-confirm", { count }),
         tone: "danger",
         icon: "trash",
         state: exceptions ? "reset-with-exceptions" : "reset",
@@ -919,7 +931,7 @@
           "p",
           { className: "sval-reset-keep" },
           ui._glyph("check"),
-          "Cookies, logins and site data stay. You stay signed in."
+          text("settings-sites-reset-keeps")
         ),
       });
       if (!(await answer).ok) {
@@ -953,7 +965,7 @@
       const before = lazy.SvalSiteChoices.reset(site, currentSiteSession());
       this._sitesView = {
         ...this._sitesView,
-        msg: `Removed ${site}.`,
+        msg: text("settings-sites-removed", { site }),
         undo: deletedLines ? null : before,
       };
       this._describeSites(["sites-undo", "sval-sites-search"], true);
@@ -966,9 +978,9 @@
      *   Mozilla's fix overridden, as in a private window's protection button.
      */
     _siteProtectionChoices() {
-      return SITE_PROTECTIONS.map(([value, text]) => [
+      return SITE_PROTECTIONS.map(([value, words]) => [
         value,
-        text,
+        words,
         (value === "fingerprinting" || value === "full") && inPrivateWindow(),
       ]);
     },

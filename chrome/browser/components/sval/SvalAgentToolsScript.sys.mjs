@@ -54,8 +54,8 @@ export const evaluateScript = {
   annotations: ACTS,
   page: PAGE,
   actsOn: ON_PAGE,
-  activity: "Running a script",
-  did: "Ran a script",
+  activity: "agents-doing-run-script",
+  did: "agents-did-run-script",
   async run(call, { tab, expression }) {
     const { browser } = call;
     const windowGlobal = browser.browsingContext?.currentWindowGlobal;
@@ -172,8 +172,8 @@ export const getCssStyles = {
   ),
   annotations: READ_ONLY,
   page: PAGE,
-  activity: "Reading styles",
-  did: "Finished reading styles",
+  activity: "agents-doing-read-styles",
+  did: "agents-did-read-styles",
   async run(call, { tab, ref, properties, pseudo }) {
     const { rules, computed, truncated } = await pageActor(call.browser).styles(
       { ref, properties, pseudo }

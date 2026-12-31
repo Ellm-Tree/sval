@@ -185,8 +185,8 @@ export const listNetworkRequests = {
   ),
   annotations: READ_ONLY,
   page: PAGE,
-  activity: "Reading network requests",
-  did: "Finished reading network requests",
+  activity: "agents-doing-list-requests",
+  did: "agents-did-list-requests",
   async run(call, { tab, cursor, max_requests: limit = LIST_LIMIT_DEFAULT }) {
     const { windowGlobal, site } = await allowedPage(call);
     const page = windowGlobal.innerWindowId;
@@ -270,8 +270,8 @@ export const getNetworkRequest = {
   ),
   annotations: READ_ONLY,
   page: PAGE,
-  activity: "Reading a network request",
-  did: "Finished reading a network request",
+  activity: "agents-doing-read-request",
+  did: "agents-did-read-request",
   async run(call, { tab, request, response_offset = 0, request_offset = 0 }) {
     const { windowGlobal, site } = await allowedPage(call);
     const { browserId } = call.browser.browsingContext;

@@ -24,6 +24,10 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings-sync.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     CLOUDS: "moz-src:///browser/components/sval/SvalRemoteFolder.sys.mjs",
@@ -65,14 +69,9 @@
    * @returns {string}
    */
   function revealLabel() {
-    switch (lazy.AppConstants.platform) {
-      case "macosx":
-        return "Show in Finder";
-      case "win":
-        return "Show in File Explorer";
-      default:
-        return "Show in Files";
-    }
+    return text("settings-sync-reveal", {
+      platform: lazy.AppConstants.platform,
+    });
   }
 
   const SvalStorageSettings = {
@@ -285,7 +284,7 @@
       const { ok } = await ui._confirm({
         title: stop.title,
         body: stop.body,
-        ok: "Stop syncing",
+        ok: text("settings-sync-stop-confirm"),
         tone: "danger",
         state: "stop",
       });
@@ -514,12 +513,9 @@
         return;
       }
       const { ok } = await ui._confirm({
-        title: "Restore data from before the upgrade?",
-        body:
-          "Sval restarts with the sync data this device had before the update. " +
-          "Changes you made on this device since the update, closed tabs included, " +
-          "are lost unless another device on this update has synced the changes.",
-        ok: "Restore and Restart",
+        title: text("settings-sync-restore-update-title"),
+        body: text("settings-sync-restore-update-body"),
+        ok: text("settings-sync-restore-update-confirm"),
         state: "restore-before-update",
       });
       if (!ok) {
@@ -538,9 +534,9 @@
       await lazy.openSvalDialog(chrome, {
         icon: "sval",
         state: "restore-before-update-not-restarted",
-        title: "Sval can't restart right now",
-        body: "Your sync data from before the update wasn't restored.",
-        primary: "OK",
+        title: text("settings-sync-restore-update-no-restart-title"),
+        body: text("settings-sync-restore-update-no-restart-body"),
+        primary: text("settings-sync-restore-update-no-restart-ok"),
         secondary: null,
       });
     },
@@ -568,10 +564,13 @@
             line: {
               status: "success",
               reason: "set-up",
-              text: `This ${lazy.SvalPanelModel.computerNoun(
-                lazy.AppConstants.platform
-              )} has a new sync key. Add each other device again.`,
-              action: { label: "Add a device…", command: "offerCode" },
+              text: text("settings-sync-set-up-again-done", {
+                platform: lazy.AppConstants.platform,
+              }),
+              action: {
+                label: text("settings-sync-set-up-again-add-device"),
+                command: "offerCode",
+              },
             },
           });
         } else if (result.failure) {
@@ -605,16 +604,16 @@
       await lazy.openSvalDialog(window.browsingContext.topChromeWindow, {
         icon: "key",
         state: "restore",
-        title: "Restore from a backup",
-        body: `Paste the backup key. Sval checks the backup key against ${name}.`,
+        title: text("settings-sync-restore-title"),
+        body: text("settings-sync-restore-body", { folder: name }),
         field: {
-          label: "Backup key",
-          validate: text =>
-            lazy.SvalPanelModel.fromBackupCode(text)
+          label: text("settings-sync-restore-field"),
+          validate: typed =>
+            lazy.SvalPanelModel.fromBackupCode(typed)
               ? ""
-              : "A backup key has 52 letters and numbers.",
+              : text("settings-sync-restore-invalid"),
         },
-        primary: "Restore",
+        primary: text("settings-sync-restore-confirm"),
         onButton: (id, dialog) => {
           if (id === "ok") {
             this._restoreIn(dialog);
@@ -638,7 +637,7 @@
       dialog.setButton("ok", { disabled: true });
       dialog.update({
         state: "checking",
-        warning: "Checking the backup key…",
+        warning: text("settings-sync-restore-checking"),
         waiting: true,
       });
       const result = await panel.restoreFromBackup(dialog.value());
@@ -742,7 +741,7 @@
       );
       picker.init(
         window.browsingContext,
-        "Choose a sync folder",
+        text("settings-sync-folder-picker-title"),
         Ci.nsIFilePicker.modeGetFolder
       );
       const current = panel.sharedRootSetting();
@@ -834,7 +833,7 @@
         top,
         auth,
         folder: same ? inUse.folder : "",
-        title: `Choose a folder on ${host}`,
+        title: text("settings-sync-browser-title-server", { host }),
       });
     },
 
@@ -881,7 +880,10 @@
       const where =
         lazy.SvalRemoteFolder.parseCloudRoot(root)?.name ??
         lazy.SvalRemoteFolder.parseSmbRoot(root)?.host;
-      ui._setText(els[`${kind}WorkingText`], `Connecting to ${where}…`);
+      ui._setText(
+        els[`${kind}WorkingText`],
+        text("settings-sync-connecting", { where })
+      );
       working.hidden = false;
       working.scrollIntoView({ block: "nearest" });
       const from = document.activeElement;
@@ -946,7 +948,9 @@
         top: lazy.SvalRemoteFolder.cloudRoot(service, ""),
         auth: { refreshToken: token },
         folder: current?.folder ?? "",
-        title: `Choose a ${lazy.CLOUDS[service]} folder`,
+        title: text("settings-sync-browser-title-cloud", {
+          service: lazy.CLOUDS[service],
+        }),
       });
     },
 
@@ -986,7 +990,9 @@
             `signing in to ${service} failed: ${lazy.SvalLog.errorName(err)}`
           );
           this._showStorageReport({
-            message: `Sval couldn't sign in to ${lazy.CLOUDS[service]}.`,
+            message: text("settings-sync-sign-in-failed", {
+              service: lazy.CLOUDS[service],
+            }),
           });
         }
         return null;
@@ -1017,14 +1023,18 @@
       els.cloudNewForm.hidden = true;
       ui._say(els.cloudProblem, "");
       els.cloudFolders.replaceChildren();
-      this._cloudSays("working", "Loading…");
+      this._cloudSays("working", text("settings-sync-browser-loading"));
       const list = () =>
         lazy.SvalRemoteFolder.listFolders(root, state.auth, LISTING_MS, () => {
           if (this._cloud !== state || state.folder !== folder) {
             return false;
           }
-          const name = lazy.CLOUDS[state.service];
-          this._cloudSays("working", `Setting up your ${name}…`);
+          this._cloudSays(
+            "working",
+            text("settings-sync-browser-setting-up", {
+              service: lazy.CLOUDS[state.service],
+            })
+          );
           return true;
         });
       let answer = await list();
@@ -1080,16 +1090,16 @@
      *
      * @param {string} state `list` for the folders, `working`, `empty` or
      *   `failed`, which can be tried again.
-     * @param {string} [text] The message.
+     * @param {string} [words] The message.
      */
-    _cloudSays(state, text = "") {
+    _cloudSays(state, words = "") {
       const els = this._els;
       els.cloudFolders.hidden = state !== "list";
       els.cloudMessage.hidden = state === "list";
       els.cloudMessage.dataset.state = state;
       els.cloudSpinner.hidden = state !== "working";
       els.cloudRetry.hidden = state !== "failed";
-      els.cloudStatus.textContent = text;
+      els.cloudStatus.textContent = words;
     },
 
     /**
@@ -1098,7 +1108,9 @@
      * @param {number} count How many there are.
      */
     _cloudListed(count) {
-      this._cloudSays(...(count ? ["list"] : ["empty", "No folders"]));
+      this._cloudSays(
+        ...(count ? ["list"] : ["empty", text("settings-sync-browser-empty")])
+      );
     },
 
     /** Asks for the name of a folder to make in the one the browser shows. */
@@ -1106,7 +1118,7 @@
       const els = this._els;
       els.cloudNewForm.hidden = false;
       els.cloudNewProblem.textContent = "";
-      els.cloudNewName.value = "Sval";
+      els.cloudNewName.value = text("settings-sync-browser-new-folder-name");
       els.cloudNewName.focus();
     },
 
@@ -1133,7 +1145,10 @@
       controls.forEach(control => (control.disabled = true));
       els.cloudNewForm.hidden = true;
       ui._say(els.cloudProblem, "");
-      this._cloudSays("working", `Creating “${name}”…`);
+      this._cloudSays(
+        "working",
+        text("settings-sync-browser-creating", { name })
+      );
       const problem = await lazy.SvalRemoteFolder.makeFolder({
         top,
         folder: made,
@@ -1209,9 +1224,10 @@
           `keeping a sign-in failed: ${lazy.SvalLog.errorName(err)}`
         );
         return service
-          ? `Sval couldn't save the ${lazy.CLOUDS[service]} sign-in, so the ` +
-              "sync folder didn't change."
-          : "Sval couldn't save the password, so the sync folder didn't change.";
+          ? text("settings-sync-sign-in-not-saved", {
+              service: lazy.CLOUDS[service],
+            })
+          : text("settings-sync-password-not-saved");
       }
     },
 
@@ -1261,7 +1277,7 @@
         );
         report = {
           reached: false,
-          message: "Sval couldn't change the sync folder.",
+          message: text("settings-sync-folder-not-changed"),
         };
       }
 
@@ -1296,7 +1312,9 @@
         lazy.SvalLog.warn(
           `revealing the sync folder failed: ${lazy.SvalLog.errorName(err)}`
         );
-        this._showStorageReport({ message: "Sval couldn't open the folder." });
+        this._showStorageReport({
+          message: text("settings-sync-folder-not-opened"),
+        });
       }
     },
 
@@ -1381,7 +1399,7 @@
               line: {
                 status: "error",
                 reason: "sync-failed",
-                text: "Sval couldn't sync.",
+                text: text("settings-sync-sync-failed"),
                 action: null,
               },
             }
@@ -1405,8 +1423,13 @@
      * @param {Function} [options.retry] What the line's Try Again or Allow
      *   Access runs: the act whose result the line is.
      */
-    _showResult(textEl, actionsEl, line, { text = "", retry = null } = {}) {
-      ui._say(textEl, line ? line.text : text);
+    _showResult(
+      textEl,
+      actionsEl,
+      line,
+      { text: plain = "", retry = null } = {}
+    ) {
+      ui._say(textEl, line ? line.text : plain);
       if (line) {
         textEl.dataset.status = line.status;
       } else {
@@ -1437,9 +1460,9 @@
      *   `"offerCode"`.
      * @param {Element} button The button pressed.
      * @param {Function|null} retry What `"tryAgain"` runs.
-     * @param {string} text The line the button is on.
+     * @param {string} said The line the button is on.
      */
-    async _runResultAction(command, button, retry, text) {
+    async _runResultAction(command, button, retry, said) {
       switch (command) {
         case "tryAgain":
           retry?.();
@@ -1453,7 +1476,7 @@
           window.SvalPairingSettings.beginOffer();
           return;
         case "sendReport":
-          await this._sendReport(button, text);
+          await this._sendReport(button, said);
       }
     },
 
@@ -1462,17 +1485,17 @@
      * indicator's state as its context (feedback spec §2).
      *
      * @param {Element} button
-     * @param {string} text The failure's line.
+     * @param {string} said The failure's line.
      */
-    async _sendReport(button, text) {
+    async _sendReport(button, said) {
       const shown = profilePanel()?.syncIndicator();
       const state = shown
         ? [shown.severity, shown.title].filter(Boolean).join(", ")
-        : lazy.SvalPanelModel.ON_THIS_DEVICE_ONLY;
+        : text("settings-sync-report-on-this-device-only");
       await lazy.SvalFeedbackForm.report(
         button,
         window.browsingContext.topChromeWindow,
-        `${text} Sync: ${state}.`
+        text("settings-sync-report-context", { failure: said, state })
       );
     },
   };

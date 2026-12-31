@@ -25,6 +25,9 @@
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/settings.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -206,19 +209,19 @@ function panelFor(win) {
     doc,
     "h2",
     { id: `${PANEL_ID}-heading`, className: "sval-battery-saver-heading" },
-    "Battery Saver is on"
+    text("settings-battery-notice-heading")
   );
-  const text = htmlElement(
+  const body = htmlElement(
     doc,
     "p",
     { className: "sval-notice-text" },
-    "Sval draws fewer frames on a fast screen, slows tabs in the background, and puts a Workspace to sleep 30 minutes after you leave it."
+    text("settings-battery-notice-body")
   );
   const settings = htmlElement(
     doc,
     "button",
     { className: "sval-notice-link text-link", type: "button" },
-    "Battery Saver settings"
+    text("settings-battery-notice-settings")
   );
   settings.dataset.action = "settings";
   settings.addEventListener("click", () => {
@@ -229,7 +232,7 @@ function panelFor(win) {
     doc,
     "button",
     { className: "footer-button small-button primary", type: "button" },
-    "Turn Off for Now"
+    text("settings-battery-notice-off")
   );
   off.dataset.action = "off";
   off.addEventListener("click", () => {
@@ -247,7 +250,7 @@ function panelFor(win) {
         "div",
         { className: "sval-notice-body" },
         heading,
-        text,
+        body,
         htmlElement(
           doc,
           "div",

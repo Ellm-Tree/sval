@@ -19,6 +19,10 @@
 {
   const { profilePanel } = window.SvalSettingsHelpers;
   const ui = window.SvalSettingsUI;
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
@@ -154,7 +158,12 @@
       }
       this._kagiLinkStored = stored;
       this._els.kagiStatus.dataset.state = stored ? "saved" : "not-set";
-      ui._say(this._els.kagiStatus, stored ? "Saved." : "Not set.");
+      ui._say(
+        this._els.kagiStatus,
+        stored
+          ? text("settings-kagi-link-saved")
+          : text("settings-kagi-link-not-set")
+      );
       this._drawKagi();
     },
 
@@ -169,7 +178,7 @@
       this._kagiSignedIn = signedIn;
       els.kagiCard.hidden = !this._kagiIsEngine && !linkStored;
       els.kagiAccount.dataset.state = signedIn ? "signed-in" : "";
-      ui._say(els.kagiAccount, signedIn ? "Signed in to Kagi." : "");
+      ui._say(els.kagiAccount, signedIn ? text("settings-kagi-signed-in") : "");
       els.kagiAccount.hidden = !signedIn;
       els.kagiSignIn.hidden = signedIn;
 
@@ -195,27 +204,25 @@
       const privacyPass = lazy.SvalKagiPrivacyPass;
       const linkStored = this._kagiLinkStored;
       switch (state) {
-        case "ready": {
-          const count = privacyPass.count();
-          return `Private windows: signed in with Privacy Pass. ${count} ${
-            count === 1 ? "search" : "searches"
-          } left.`;
-        }
+        case "ready":
+          return text("settings-kagi-private-ready", {
+            count: privacyPass.count(),
+          });
         case "out": {
           const date = new Date(privacyPass.outUntil()).toLocaleDateString(
             undefined,
             { month: "long", day: "numeric" }
           );
-          return `Private windows: you've used this month's Privacy Pass searches. They reset on ${date}.`;
+          return text("settings-kagi-private-out", { date });
         }
         case "unsupported":
           return linkStored
-            ? "Your Kagi plan doesn't include Privacy Pass, so private windows use your Session Link."
-            : "Your Kagi plan doesn't include Privacy Pass, so private windows are signed out.";
+            ? text("settings-kagi-private-unsupported-link")
+            : text("settings-kagi-private-unsupported");
         case "signedOut":
           return linkStored
-            ? "Private windows use your Session Link."
-            : "Private windows sign in once Kagi sends Privacy Pass searches.";
+            ? text("settings-kagi-private-link")
+            : text("settings-kagi-private-waiting");
       }
       return "";
     },
@@ -233,10 +240,7 @@
       }
       this._els.kagiSignIn.disabled = true;
       this._els.kagiAccount.dataset.state = "opened";
-      ui._say(
-        this._els.kagiAccount,
-        "Sign in to Kagi in the window that opened."
-      );
+      ui._say(this._els.kagiAccount, text("settings-kagi-sign-in-opened"));
       this._els.kagiAccount.hidden = false;
       try {
         await panel.signInToKagi(lazy.SvalKagi.SIGNIN_URL, {
@@ -277,8 +281,8 @@
      * does not stay on screen.
      */
     async saveKagiToken() {
-      const text = this._els.kagiLink.value;
-      if (!text.trim()) {
+      const typed = this._els.kagiLink.value;
+      if (!typed.trim()) {
         return;
       }
       this._els.kagiSave.disabled = true;
@@ -286,7 +290,7 @@
       // Saving is the user's step, so a store refused earlier is asked again.
       lazy.SvalSecretStore.retry();
       try {
-        await lazy.SvalKagi.setToken(text);
+        await lazy.SvalKagi.setToken(typed);
         // The header is added only while Kagi's request observer is registered,
         // and nothing else starts it when Kagi is not the engine.
         lazy.SvalKagi.start();
@@ -298,7 +302,7 @@
       }
       this._els.kagiSave.disabled = false;
       this._els.kagiLink.error = refused
-        ? "That's not a Kagi Session Link. Copy it again from Kagi."
+        ? text("settings-kagi-link-refused")
         : "";
       if (refused) {
         this._els.kagiStatus.dataset.state = "refused";

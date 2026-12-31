@@ -29,10 +29,13 @@
 const { EMOJI_GROUPS } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalEmojiData.sys.mjs"
 );
-const { SKIN_TONE_LABELS, emojiAtTone, searchEmoji } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
-  );
+const { emojiAtTone, searchEmoji } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs"
+);
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/common.ftl");
 const { htmlElement, shadeScrollEdges } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 );
@@ -42,6 +45,37 @@ const { drawableEmojiGroups } = ChromeUtils.importESModule(
 
 /** The hand shown on each tone swatch, default first. */
 const SWATCHES = ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"];
+
+/**
+ * The messages that name each of {@link SWATCHES}: no tone, then the five
+ * an emoji's `tones` list is ordered by, light to dark. The tone control is
+ * nothing but swatches, and spec §10.5 forbids an action that only sight
+ * can reach.
+ */
+const TONE_NAMES = [
+  { title: "emoji-tone-default", label: "emoji-tone-default-label" },
+  { title: "emoji-tone-light", label: "emoji-tone-light-label" },
+  {
+    title: "emoji-tone-medium-light",
+    label: "emoji-tone-medium-light-label",
+  },
+  { title: "emoji-tone-medium", label: "emoji-tone-medium-label" },
+  { title: "emoji-tone-medium-dark", label: "emoji-tone-medium-dark-label" },
+  { title: "emoji-tone-dark", label: "emoji-tone-dark-label" },
+];
+
+/** The message that names each group of `EMOJI_GROUPS`, by the data's name. */
+const GROUP_NAMES = {
+  "Smileys & Emotion": "emoji-group-smileys",
+  "People & Body": "emoji-group-people",
+  "Animals & Nature": "emoji-group-animals",
+  "Food & Drink": "emoji-group-food",
+  "Travel & Places": "emoji-group-travel",
+  Activities: "emoji-group-activities",
+  Objects: "emoji-group-objects",
+  Symbols: "emoji-group-symbols",
+  Flags: "emoji-group-flags",
+};
 
 /** Cells in a row of the grid; `emoji-picker.css` lays them out from it. */
 const COLUMNS = 9;
@@ -96,15 +130,14 @@ const SvalEmojiPicker = {
 
   _buildTones() {
     SWATCHES.forEach((swatch, i) => {
-      const label = i === 0 ? "Default" : SKIN_TONE_LABELS[i - 1];
       const button = htmlElement(document, "button", {
         attrs: {
           class: "sval-emoji-tone",
           type: "button",
           role: "radio",
           "aria-checked": "false",
-          "aria-label": `${label} skin tone`,
-          title: label,
+          "aria-label": text(TONE_NAMES[i].label),
+          title: text(TONE_NAMES[i].title),
           "data-tone": i === 0 ? "" : String(i - 1),
         },
       });
@@ -120,11 +153,12 @@ const SvalEmojiPicker = {
   _buildGrid() {
     this._els.grid.style.setProperty("--sval-emoji-columns", String(COLUMNS));
     for (const group of this._groups) {
+      const groupName = text(GROUP_NAMES[group.name]);
       const section = htmlElement(document, "div", {
         attrs: {
           class: "sval-emoji-group",
           role: "rowgroup",
-          "aria-label": group.name,
+          "aria-label": groupName,
         },
       });
       const heading = htmlElement(document, "div", {
@@ -133,7 +167,7 @@ const SvalEmojiPicker = {
           "aria-hidden": "true",
         },
       });
-      heading.textContent = group.name;
+      heading.textContent = groupName;
       // The emoji a search hides; `_layRows` puts the rest in rows before it.
       const stash = htmlElement(document, "div", {
         attrs: { hidden: "hidden" },

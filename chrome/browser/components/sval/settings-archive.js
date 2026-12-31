@@ -33,6 +33,11 @@
     "moz-src:///browser/components/sval/SvalPeek.sys.mjs"
   );
 
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
+
   const GROUP_ID = "svalTabArchive";
 
   /** What checking Archive idle Peeks chooses, in minutes. */
@@ -40,10 +45,10 @@
 
   /** How each Peek time reads, by minutes. */
   const PEEK_TIMES = Object.freeze({
-    60: "1 hour",
-    360: "6 hours",
-    1440: "1 day",
-    10080: "1 week",
+    60: text("settings-archive-peeks-after-hour"),
+    360: text("settings-archive-peeks-after-six-hours"),
+    1440: text("settings-archive-peeks-after-day"),
+    10080: text("settings-archive-peeks-after-week"),
   });
 
   window.SvalArchiveSettings = {
@@ -103,12 +108,12 @@
       // Links' section holds this row, under the Peek switch.
       this.peekItem = {
         id: "svalPeekArchive",
-        controlAttrs: { label: "Archive idle Peeks" },
+        controlAttrs: { label: text("settings-archive-peeks") },
         items: [
           {
             id: "svalPeekArchiveAfter",
             control: "sval-select",
-            controlAttrs: { label: "A Peek is idle after" },
+            controlAttrs: { label: text("settings-archive-peeks-after") },
             options: IDLE_CHOICES.filter(minutes => minutes).map(minutes => ({
               value: String(minutes),
               controlAttrs: { label: PEEK_TIMES[minutes] },
@@ -122,32 +127,33 @@
           headingLevel: 2,
           icon: "archived",
           controlAttrs: {
-            label: "Idle tabs",
-            description:
-              "Tabs you haven't used on any device leave their Workspace. You'll find them in History, under Archived Tabs.",
-            searchkeywords:
-              "archive idle tabs auto close unused groups splits never",
+            label: text("settings-archive-label"),
+            description: text("settings-archive-description"),
+            searchkeywords: text("settings-archive-keywords"),
           },
           items: [
             {
               id: "svalAutoArchive",
-              controlAttrs: { label: "Archive idle tabs in Workspaces" },
+              controlAttrs: { label: text("settings-archive-tabs") },
               items: [
                 {
                   id: "svalAutoArchiveAfter",
                   control: "sval-select",
-                  controlAttrs: { label: "A tab is idle after" },
+                  controlAttrs: { label: text("settings-archive-tabs-after") },
                   options: ARCHIVE_TIMES.map(time => ({
                     value: time.value,
-                    controlAttrs: { label: time.label.toLowerCase() },
+                    // The times read here as they do in a sentence, each a
+                    // message named for its value.
+                    controlAttrs: {
+                      label: text(`settings-archive-tabs-after-${time.value}`),
+                    },
                   })),
                 },
                 {
                   id: "svalArchiveGroupsAndSplits",
                   controlAttrs: {
-                    label: "Also archive tabs in groups and Splits",
-                    description:
-                      "A tab you set to Never Archive stays in its Workspace.",
+                    label: text("settings-archive-groups-label"),
+                    description: text("settings-archive-groups-description"),
                   },
                 },
               ],
@@ -155,10 +161,12 @@
             {
               id: "svalArchiveRetention",
               control: "sval-select",
-              controlAttrs: { label: "Keep archived tabs for" },
+              controlAttrs: { label: text("settings-archive-keep") },
               options: RETENTION_DAYS.map(days => ({
                 value: String(days),
-                controlAttrs: { label: `${days} days` },
+                controlAttrs: {
+                  label: text("settings-archive-keep-days", { days }),
+                },
               })),
             },
           ],

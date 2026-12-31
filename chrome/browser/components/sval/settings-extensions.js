@@ -32,6 +32,10 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/extensions.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
@@ -199,12 +203,12 @@
         [this.INSTALL_GROUP_ID]: {
           headingLevel: 2,
           icon: "import",
-          controlAttrs: { label: "Installing from websites" },
+          controlAttrs: { label: text("extensions-install-heading") },
           items: [
             {
               id: "warnAddonInstall",
               controlAttrs: {
-                label: "Warn when a website tries to install an extension",
+                label: text("extensions-install-warn"),
               },
               items: [
                 {
@@ -247,7 +251,7 @@
           headingLevel: 2,
           icon: "update",
           controlAttrs: {
-            label: "Extension updates",
+            label: text("extensions-updates-heading"),
             searchkeywords: "extension update wait delay days",
           },
           items: [
@@ -256,9 +260,8 @@
               control: "moz-input-number",
               controlAttrs: {
                 min: "0",
-                label: "Days to wait before installing extension updates",
-                description:
-                  "Waiting gives Mozilla time to turn off a harmful update before the update reaches you.",
+                label: text("extensions-updates-wait"),
+                description: text("extensions-updates-wait-description"),
               },
             },
           ],
@@ -298,15 +301,15 @@
       this._els = {
         list: byId("sval-extensions-list"),
         empty: ui._emptyState(
-          "No extensions yet",
-          "Extensions you install show in this list."
+          text("extensions-empty-title"),
+          text("extensions-empty-body")
         ),
         message: ui._statusLine({ id: "sval-extensions-message" }),
         themes: byId("sval-themes-list"),
         themesHeading: byId("sval-themes-heading"),
         themesEmpty: ui._emptyState(
-          "No themes yet",
-          "Themes you install show in this list."
+          text("extensions-themes-empty-title"),
+          text("extensions-themes-empty-body")
         ),
         themesMessage: ui._statusLine({ id: "sval-themes-message" }),
         page: byId("sval-extension-page"),
@@ -353,7 +356,7 @@
 
       const head = ui._subPageHead({
         id: "sval-extension",
-        back: "Extensions",
+        back: text("extensions-page-back"),
         onBack: () => this._backToList(),
       });
       this._els.page.prepend(head);
@@ -514,9 +517,13 @@
           size: "small",
           disabled: adding,
           dataset: { svalKey: `add:${entry.id}` },
-          attrs: { "aria-label": `Add ${entry.name}` },
+          attrs: {
+            "aria-label": text("extensions-other-add-label", {
+              name: entry.name,
+            }),
+          },
         },
-        adding ? "Adding…" : "Add"
+        adding ? text("extensions-other-adding") : text("extensions-other-add")
       );
       button.addEventListener("click", () => this.addFromOtherDevice(entry));
       return htmlElement(
@@ -582,7 +589,7 @@
         message.dataset.failed = entry.id;
         this._ui._say(
           message,
-          `Sval couldn't add ${entry.name}. Check your internet connection, then try again.`
+          text("extensions-other-add-failed", { name: entry.name })
         );
       } finally {
         this._adding.delete(entry.id);
@@ -779,9 +786,13 @@
           {
             size: "small",
             dataset: { svalKey: `theme-remove:${addon.id}` },
-            attrs: { "aria-label": `Remove ${addon.name}` },
+            attrs: {
+              "aria-label": text("extensions-theme-remove-label", {
+                name: addon.name,
+              }),
+            },
           },
-          "Remove"
+          text("extensions-theme-remove")
         );
         remove.addEventListener("click", () =>
           this.askToRemove(addon, {
@@ -946,10 +957,13 @@
       );
       picker.init(
         window.browsingContext,
-        "Install an extension from a file",
+        text("extensions-file-picker-title"),
         Ci.nsIFilePicker.modeOpenMultiple
       );
-      picker.appendFilter("Extensions", "*.xpi;*.jar;*.zip");
+      picker.appendFilter(
+        text("extensions-file-picker-filter"),
+        "*.xpi;*.jar;*.zip"
+      );
       picker.appendFilters(Ci.nsIFilePicker.filterAll);
       picker.open(async result => {
         if (result !== Ci.nsIFilePicker.returnOK) {
@@ -1051,7 +1065,9 @@
       els.page.hidden = false;
       els.page.closest(".sval-settings-pane").dataset.subPage = "";
       document.querySelector("title").removeAttribute("data-l10n-id");
-      document.title = `${addon.name} · Settings`;
+      document.title = text("extensions-page-document-title", {
+        name: addon.name,
+      });
       this._drawHead(addon);
       this._placeCards(await this._pageCards(addon));
       const card = new URLSearchParams(
@@ -1241,7 +1257,7 @@
       rows.push(
         window.SvalSitePageSettings._sitePageRow(
           "extension-enabled",
-          this._rowLabel(enabled, "Run this extension"),
+          this._rowLabel(enabled, text("extensions-page-run")),
           "",
           enabled
         )
@@ -1252,11 +1268,11 @@
         rows.push(
           window.SvalSitePageSettings._sitePageRow(
             "extension-private",
-            "Run in private windows",
-            "This extension can't run in private windows",
+            text("extensions-page-private"),
+            text("extensions-page-private-never-description"),
             window.SvalSitePageSettings._sitePageValue(
               "extension-private",
-              "Never"
+              text("extensions-page-private-never")
             )
           )
         );
@@ -1266,11 +1282,13 @@
         rows.push(
           window.SvalSitePageSettings._sitePageRow(
             "extension-private",
-            "Run in private windows",
-            `${addon.name} needs to run in private windows`,
+            text("extensions-page-private"),
+            text("extensions-page-private-always-description", {
+              name: addon.name,
+            }),
             window.SvalSitePageSettings._sitePageValue(
               "extension-private",
-              "Always"
+              text("extensions-page-private-always")
             )
           )
         );
@@ -1293,8 +1311,8 @@
         rows.push(
           window.SvalSitePageSettings._sitePageRow(
             "extension-private",
-            this._rowLabel(input, "Run in private windows"),
-            `${addon.name} can see what you do in private windows`,
+            this._rowLabel(input, text("extensions-page-private")),
+            text("extensions-page-private-description", { name: addon.name }),
             input
           )
         );
@@ -1313,7 +1331,7 @@
           {
             dataset: { svalKey: "page-update-now" },
           },
-          "Update now"
+          text("extensions-page-update-now")
         );
         button.addEventListener("click", () =>
           this.updateNow(addon).catch(err =>
@@ -1328,10 +1346,13 @@
         const failed = this._updateFailed.has(addon.id);
         const row = window.SvalSitePageSettings._sitePageRow(
           "extension-update-waiting",
-          "Update waiting",
+          text("extensions-page-update-waiting"),
           failed
-            ? "Sval couldn't install the update. Try again later."
-            : `Version ${waiting.version} installs on ${on}`,
+            ? text("extensions-page-update-failed")
+            : text("extensions-page-update-installs-on", {
+                version: waiting.version,
+                date: on,
+              }),
           button
         );
         if (failed) {
@@ -1351,13 +1372,13 @@
           {
             dataset: { svalKey: "page-options" },
           },
-          "Open"
+          text("extensions-page-options-open")
         );
         button.addEventListener("click", () => this.openOptions(addon));
         rows.push(
           window.SvalSitePageSettings._sitePageRow(
             "extension-options",
-            "Extension Settings",
+            text("extensions-page-options"),
             "",
             button
           )
@@ -1369,7 +1390,11 @@
           rows.push(this._checkRow(addon));
         }
       }
-      return this._card("general", "Extension", ...rows);
+      return this._card(
+        "general",
+        text("extensions-page-general-card"),
+        ...rows
+      );
     },
 
     /**
@@ -1399,7 +1424,7 @@
       });
       return window.SvalSitePageSettings._sitePageRow(
         "extension-auto-update",
-        this._rowLabel(input, "Update this extension automatically"),
+        this._rowLabel(input, text("extensions-page-auto-update")),
         "",
         input
       );
@@ -1423,17 +1448,16 @@
         {
           dataset: { svalKey: "page-check-updates" },
         },
-        "Check now"
+        text("extensions-page-check-now")
       );
       const outcome = this._checked.get(addon.id);
-      const sub =
-        {
-          checking: "Checking…",
-          installed: `Sval installed version ${addon.version}`,
-          none: `Version ${addon.version} is the newest`,
-          failed:
-            "Sval couldn't check for or install an update. Try again later.",
-        }[outcome] ?? "";
+      const said = {
+        checking: "extensions-page-check-checking",
+        installed: "extensions-page-check-installed",
+        none: "extensions-page-check-none",
+        failed: "extensions-page-check-failed",
+      }[outcome];
+      const sub = said ? text(said, { version: addon.version }) : "";
       button.disabled = outcome === "checking";
       button.addEventListener("click", () => {
         this._checked.set(addon.id, "checking");
@@ -1452,7 +1476,7 @@
       });
       const row = window.SvalSitePageSettings._sitePageRow(
         "extension-check-updates",
-        "Look for a newer version of this extension",
+        text("extensions-page-check"),
         sub,
         button
       );
@@ -1493,10 +1517,14 @@
       // Settings' collapsed disclosure, whose body loads the extension's
       // page the first time it opens.
       const advanced = ui._advanced({
-        label: "Show settings",
+        label: text("extensions-page-options-show"),
         className: "sval-extension-options",
       });
-      const card = this._card("settings", "Extension Settings", advanced);
+      const card = this._card(
+        "settings",
+        text("extensions-page-options-card"),
+        advanced
+      );
       card.classList.add("sval-extension-options-card");
       if (inPrivateWindow() && addon.incognito === "not_allowed") {
         this._options = { id: addon.id, instance, card, addon: null };
@@ -1505,7 +1533,7 @@
             document,
             "p",
             { className: "sval-note" },
-            `${addon.name} can't run in private windows, so the extension's settings show only when you open Settings in a window that isn't private.`
+            text("extensions-page-options-private", { name: addon.name })
           )
         );
         return card;
@@ -1580,15 +1608,15 @@
           )
         );
       if (addon.creator?.name) {
-        fact("author", "Author", addon.creator.name);
+        fact("author", text("extensions-page-fact-author"), addon.creator.name);
       }
       if (addon.version) {
-        fact("version", "Version", addon.version);
+        fact("version", text("extensions-page-fact-version"), addon.version);
       }
       if (addon.updateDate) {
         fact(
           "updated",
-          "Last updated",
+          text("extensions-page-fact-updated"),
           new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
             addon.updateDate
           )
@@ -1612,7 +1640,7 @@
             "tab"
           );
         });
-        fact("homepage", "Homepage", link);
+        fact("homepage", text("extensions-page-fact-homepage"), link);
       }
       this._els.facts.replaceChildren(...facts);
       this._els.facts.hidden = !facts.length;
@@ -1666,7 +1694,7 @@
       };
       const list = htmlElement(document, "sval-list", {
         className: "sval-extension-workspaces",
-        attrs: { "aria-label": "Run in these Workspaces" },
+        attrs: { "aria-label": text("extensions-page-workspaces") },
       });
       for (const { id, name, emoji } of offered) {
         const toggle = htmlElement(document, "sval-switch", {
@@ -1716,8 +1744,8 @@
       };
       return window.SvalSitePageSettings._sitePageRow(
         "extension-workspaces",
-        "Run in these Workspaces",
-        `${addon.name} can read and change the pages in your tabs only in the Workspaces you turn on`,
+        text("extensions-page-workspaces"),
+        text("extensions-page-workspaces-description", { name: addon.name }),
         htmlElement(
           document,
           "div",
@@ -1726,8 +1754,16 @@
             document,
             "div",
             { className: "sval-ext-workspaces-all" },
-            all("page-workspaces-all", "Turn all on", true),
-            all("page-workspaces-none", "Turn all off", false)
+            all(
+              "page-workspaces-all",
+              text("extensions-page-workspaces-all-on"),
+              true
+            ),
+            all(
+              "page-workspaces-none",
+              text("extensions-page-workspaces-all-off"),
+              false
+            )
           ),
           list
         )
@@ -1738,12 +1774,12 @@
      * The label that names `control`, as a page row's words.
      *
      * @param {Element} control Its `data-sval-key` gives its id.
-     * @param {string} text
+     * @param {string} words
      * @returns {HTMLLabelElement}
      */
-    _rowLabel(control, text) {
+    _rowLabel(control, words) {
       control.id = `sval-extension-${control.dataset.svalKey}`;
-      const label = this._ui._fieldLabel(control, text);
+      const label = this._ui._fieldLabel(control, words);
       label.classList.add("sval-site-row-label");
       return label;
     },
@@ -1806,7 +1842,7 @@
           e => [...e, "data_collection"]
         ),
       ];
-      optionalEntries.forEach(([perm, text, type], i) => {
+      optionalEntries.forEach(([perm, phrase, type], i) => {
         const input = htmlElement(document, "sval-switch", {
           checked: lazy.Extension.isAllSitesPermission(perm)
             ? allSitesGranted
@@ -1826,8 +1862,8 @@
         rows.push(
           window.SvalSitePageSettings._sitePageRow(
             `extension-optional-${i}`,
-            this._rowLabel(input, text),
-            "Optional",
+            this._rowLabel(input, phrase),
+            text("extensions-page-permission-optional"),
             input
           )
         );
@@ -1836,12 +1872,16 @@
       if (!rows.length) {
         rows.push(
           ui._emptyState(
-            "No permissions",
-            `${addon.name} asks for no permissions.`
+            text("extensions-page-permissions-empty-title"),
+            text("extensions-page-permissions-empty-body", { name: addon.name })
           )
         );
       }
-      return this._card("permissions", "Permissions", ...rows);
+      return this._card(
+        "permissions",
+        text("extensions-page-permissions-card"),
+        ...rows
+      );
     },
 
     /**
@@ -1870,11 +1910,11 @@
       }
       this._sitesMode = { id: addon.id, mode };
       const choices = [
-        ["every", "Every site"],
-        ["except", "Every site except these"],
-        ["only", "Only these sites"],
+        ["every", text("extensions-page-sites-every")],
+        ["except", text("extensions-page-sites-except")],
+        ["only", text("extensions-page-sites-only")],
       ];
-      const title = `Sites ${addon.name} runs on`;
+      const title = text("extensions-page-sites-card", { name: addon.name });
       const list = htmlElement(document, "sval-list", {
         className: "sval-blocking-list",
         attrs: { "aria-label": title },
@@ -1909,7 +1949,7 @@
             document,
             "p",
             { className: "sval-note" },
-            "You can't change these sites in a private window."
+            text("extensions-page-sites-private-note")
           )
         );
       }
@@ -1946,11 +1986,15 @@
       const rows = [choice];
       if (mode !== "every") {
         named.forEach((site, i) => {
-          const remove = ui._iconButton("close", `Remove ${site}`, {
-            slot: "end",
-            className: "sval-agent-remove",
-            dataset: { svalKey: `sites-remove-${i}` },
-          });
+          const remove = ui._iconButton(
+            "close",
+            text("extensions-page-sites-remove", { site }),
+            {
+              slot: "end",
+              className: "sval-agent-remove",
+              dataset: { svalKey: `sites-remove-${i}` },
+            }
+          );
           remove.addEventListener("click", () => switchOff(site, offByDefault));
           listRow(site, remove);
         });
@@ -1964,8 +2008,8 @@
           attrs: {
             "aria-label":
               mode === "only"
-                ? `A site ${addon.name} runs on`
-                : `A site ${addon.name} doesn't run on`,
+                ? text("extensions-page-sites-entry-on", { name: addon.name })
+                : text("extensions-page-sites-entry-off", { name: addon.name }),
           },
         });
         const add = htmlElement(
@@ -1974,13 +2018,11 @@
           {
             dataset: { svalKey: "sites-add" },
           },
-          "Add"
+          text("extensions-page-sites-add")
         );
         const addSite = () => {
           const { site } = lazy.siteOfEntry(entry.value);
-          entry.error = site
-            ? ""
-            : "Enter a site like wikipedia.org, or paste an address.";
+          entry.error = site ? "" : text("extensions-page-sites-invalid");
           if (site) {
             switchOff(site, !offByDefault);
           }
@@ -2023,7 +2065,7 @@
           type: "danger",
           dataset: { svalKey: "page-remove" },
         },
-        `Remove ${addon.name}`
+        text("extensions-page-remove", { name: addon.name })
       );
       button.addEventListener("click", () => this.askToRemove(addon));
       return htmlElement(
@@ -2032,13 +2074,13 @@
         {
           className: "sval-card sval-site-card",
           dataset: { extensionCard: "remove" },
-          attrs: { "aria-label": "Remove" },
+          attrs: { "aria-label": text("extensions-page-remove-card") },
         },
         htmlElement(
           document,
           "p",
           { className: "sval-note" },
-          `Removing ${addon.name} deletes the extension and its data from this device.`
+          text("extensions-page-remove-note", { name: addon.name })
         ),
         button
       );
@@ -2078,9 +2120,9 @@
         return;
       }
       const { ok } = await ui._confirm({
-        title: `Remove ${addon.name}?`,
-        body: `Sval deletes ${addon.name} and its data from this device.`,
-        ok: "Remove",
+        title: text("extensions-remove-title", { name: addon.name }),
+        body: text("extensions-remove-body", { name: addon.name }),
+        ok: text("extensions-remove-confirm"),
         tone: "danger",
         state,
       });
@@ -2105,7 +2147,7 @@
      * @param {Element} message The status line that says it went.
      */
     _removed(addon, message) {
-      this._ui._say(message, `Removed ${addon.name}.`);
+      this._ui._say(message, text("extensions-removed", { name: addon.name }));
       if (this._shown === addon.id) {
         this._backToList();
       }
@@ -2165,7 +2207,9 @@
           const row = keys.row(
             id,
             command.title,
-            command.shortcut ? shortcutText(command.shortcut) : "None"
+            command.shortcut
+              ? shortcutText(command.shortcut)
+              : text("extensions-shortcut-none")
           );
           row.classList.toggle("sval-keys-unassigned", !command.shortcut);
           if (addon && !inPrivateWindow()) {
@@ -2191,7 +2235,7 @@
       // `_card` names its heading by its key.
       return this._card(
         "shortcuts",
-        "Keyboard shortcuts for this extension",
+        text("extensions-page-shortcuts-card"),
         this._commandTable("sval-extension-shortcuts-title", commands, addon)
       );
     },
@@ -2210,8 +2254,12 @@
      */
     _editableRow(row, id, addon, command) {
       const input = window.SvalKeyboardSettings.buttons(row, id, {
-        attrs: { "aria-label": `New shortcut for ${command.title}` },
-        placeholder: "Press the new shortcut",
+        attrs: {
+          "aria-label": text("extensions-shortcut-new-label", {
+            command: command.title,
+          }),
+        },
+        placeholder: text("extensions-shortcut-placeholder"),
       });
       const action = name => row.querySelector(`[data-action="${name}"]`);
       action("clear").hidden = !command.shortcut;
@@ -2299,8 +2347,8 @@
         return;
       }
       const { ShortcutUtils } = lazy;
-      const refuse = text => {
-        input.value = text;
+      const refuse = reason => {
+        input.value = reason;
         input.select();
       };
       const { getShortcutForEvent } = await import(
@@ -2309,7 +2357,11 @@
       );
       const shortcut = getShortcutForEvent(event);
       if (ShortcutUtils.getSystemActionForEvent(event)) {
-        refuse(`Sval uses ${shortcutText(shortcut)}`);
+        refuse(
+          text("extensions-shortcut-used-by-brand", {
+            shortcut: shortcutText(shortcut),
+          })
+        );
         return;
       }
       if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
@@ -2323,17 +2375,21 @@
           break;
         case ShortcutUtils.MODIFIER_REQUIRED:
           refuse(
-            lazy.AppConstants.platform == "macosx"
-              ? "Hold ⌘, ⌥, or ⌃ while you press the key"
-              : "Hold Ctrl or Alt while you press the key"
+            text("extensions-shortcut-modifier-required", {
+              platform: lazy.AppConstants.platform,
+            })
           );
           return;
         default:
-          refuse("Sval can't use that key in a shortcut");
+          refuse(text("extensions-shortcut-invalid"));
           return;
       }
       if (ShortcutUtils.isSystem(chrome, shortcut)) {
-        refuse(`Sval uses ${shortcutText(shortcut)}`);
+        refuse(
+          text("extensions-shortcut-used-by-brand", {
+            shortcut: shortcutText(shortcut),
+          })
+        );
         return;
       }
       const taken = new lazy.ExtensionShortcutKeyMap();
@@ -2345,7 +2401,12 @@
           !(user.addonName === addon.name && user.commandName === command.name)
       );
       if (users.length) {
-        refuse(`${users[0].addonName} uses ${shortcutText(shortcut)}`);
+        refuse(
+          text("extensions-shortcut-used-by-extension", {
+            name: users[0].addonName,
+            shortcut: shortcutText(shortcut),
+          })
+        );
         return;
       }
       await WebExtensionPolicy.getByID(
@@ -2378,7 +2439,7 @@
             dataset: { svalKey: `keys-change:${addon.id}` },
             attrs: { "aria-describedby": headingId },
           },
-          "Change"
+          text("extensions-shortcuts-change")
         );
         change.addEventListener("click", () =>
           window.SvalSettingsPage.open(

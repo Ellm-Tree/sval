@@ -1257,9 +1257,7 @@
           parts.push(this._text(FEED_STATUS_TEXT[problem].described));
         }
         if (row.color) {
-          parts.push(
-            this._modules.SvalColor.colorName(row.color).toLowerCase()
-          );
+          parts.push(this._modules.SvalColor.colorNameInSentence(row.color));
         }
         if (row.feed) {
           const unread = Number(el.getAttribute("data-unread-count") || 0);

@@ -4,6 +4,9 @@
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { SvalClock } from "moz-src:///browser/components/sval/SvalClock.sys.mjs";
 import { SvalSettingsRegistry } from "moz-src:///browser/components/sval/SvalSettingsRegistry.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/settings-sync.ftl");
 
 const { SETTINGS_DOCUMENT } = SvalSettingsRegistry;
 
@@ -49,7 +52,7 @@ export function computerName() {
     host = Services.dns.myHostName;
   } catch {}
   host = host.replace(/\.(local|lan|home)$/i, "");
-  return host || "This device";
+  return host || text("settings-sync-device-name-unknown");
 }
 
 function clean(name) {

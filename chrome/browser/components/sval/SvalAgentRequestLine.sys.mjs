@@ -15,7 +15,10 @@
  */
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+
+const text = textFrom("sval/agents.ftl");
 
 /** Numbers each line's radio groups, whose names are unique in a window. */
 let drawn = 0;
@@ -53,11 +56,11 @@ export function holdGrants(buttons) {
 /**
  * @param {Document} doc
  * @param {string} className
- * @param {string} text
+ * @param {string} words
  * @returns {Element}
  */
-const para = (doc, className, text) =>
-  htmlElement(doc, "p", { className }, String(text));
+const para = (doc, className, words) =>
+  htmlElement(doc, "p", { className }, String(words));
 
 /**
  * @param {Document} doc
@@ -115,12 +118,12 @@ function radios(doc, className, label, choices, value, pick) {
       look: "list",
       attrs: { "aria-labelledby": legend.id },
     },
-    ...choices.map(({ id, label: text, sub }) => {
+    ...choices.map(({ id, label: words, sub }) => {
       const option = htmlElement(
         doc,
         "sval-choice-option",
         { value: String(id), ...(sub ? { description: String(sub) } : {}) },
-        String(text)
+        String(words)
       );
       ids.set(option.value, id);
       return option;
@@ -172,7 +175,7 @@ function pairing(win, request) {
     ...(again === true
       ? [
           {
-            text: `“${label}” was paired before. Workspaces and permissions are kept from previous sessions.`,
+            text: text("agents-pair-again", { agent: label }),
             data: { again: "true" },
           },
         ]
@@ -184,7 +187,7 @@ function pairing(win, request) {
     doc,
     "span",
     { className: "sval-request-iso-pill", attrs: { "aria-hidden": "true" } },
-    "Isolated"
+    text("agents-pair-isolated-mark")
   );
   const requestLine = htmlElement(
     doc,
@@ -194,9 +197,9 @@ function pairing(win, request) {
       doc,
       "span",
       { dataset: { asked: asked ? "isolated" : "shared" } },
-      asked
-        ? `${label} asked for an isolated Workspace. It starts signed out of every site.`
-        : `${label} asked for a shared Workspace. It can use your sign-ins on every site.`
+      text(asked ? "agents-pair-asked-isolated" : "agents-pair-asked-shared", {
+        agent: label,
+      })
     ),
     pillMark
   );
@@ -210,9 +213,7 @@ function pairing(win, request) {
       doc,
       "span",
       {},
-      asked
-        ? "Let it use my sign-ins instead"
-        : "Isolate it instead, so it starts signed out"
+      text(asked ? "agents-pair-use-sign-ins" : "agents-pair-isolate")
     )
   );
   override.checked = !!request.picks.override;
@@ -223,8 +224,10 @@ function pairing(win, request) {
     showKind();
   });
   showKind();
-  const deny = pill(doc, "Deny", { data: { choice: "deny" } });
-  const allow = pill(doc, "Pair", {
+  const deny = pill(doc, text("agents-pair-deny"), {
+    data: { choice: "deny" },
+  });
+  const allow = pill(doc, text("agents-pair-allow"), {
     primary: true,
     data: { choice: "allow" },
     grant: true,
@@ -235,12 +238,12 @@ function pairing(win, request) {
   );
   return {
     parts: [
-      para(doc, "sval-request-question", `Pair agent “${label}” with Sval?`),
       para(
         doc,
-        "sval-request-detail",
-        "It gets its own window and Workspace, and it can browse there while you watch."
+        "sval-request-question",
+        text("agents-pair-question", { agent: label })
       ),
+      para(doc, "sval-request-detail", text("agents-pair-detail")),
       list,
       requestLine,
       overrideRow,
@@ -270,7 +273,7 @@ function pairing(win, request) {
 function question(win, request) {
   const doc = win.document;
   const {
-    question: text,
+    question: asks,
     detail,
     items,
     choices,
@@ -288,7 +291,7 @@ function question(win, request) {
     picks[name] = id;
     request.picks[name] = id;
   };
-  const parts = [para(doc, "sval-request-question", text ?? "")];
+  const parts = [para(doc, "sval-request-question", asks ?? "")];
   if (detail) {
     parts.push(para(doc, "sval-request-detail", detail));
   }
@@ -315,7 +318,7 @@ function question(win, request) {
       radios(
         doc,
         "sval-request-scope",
-        "Remember for",
+        text("agents-ask-remember-for"),
         scope.choices,
         picks.scope,
         id => pick("scope", id)

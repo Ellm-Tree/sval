@@ -21,10 +21,17 @@ import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/site.ftl");
 
-/** What the narrow scope covers, under its name in a list of scopes. */
-export const NARROW_SUB = "This address only";
-/** What the site's scope covers, under its name or in place of it. */
-export const WIDE_SUB = "Whole site";
+/**
+ * @returns {string} What the narrow scope covers, under its name in a list
+ *   of scopes.
+ */
+export const narrowSub = () => text("site-scope-narrow-sub");
+
+/**
+ * @returns {string} What the site's scope covers, under its name or in
+ *   place of it.
+ */
+export const wideSub = () => text("site-scope-wide-sub");
 
 /**
  * @param {{site: string, host: string, choice: boolean}} scope As

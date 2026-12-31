@@ -4,6 +4,11 @@
 import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/settings.ftl");
+
 /**
  * Settings' one Advanced disclosure (spec §10.8, "Advanced settings are one
  * pattern"): collapsed, named Advanced, holding its children. Its children
@@ -61,7 +66,7 @@ export class SvalAdvanced extends MozLitElement {
   constructor() {
     super();
     this.kind = "card";
-    this.label = "Advanced";
+    this.label = text("settings-advanced-label");
     this.note = "";
     this.marks = [];
   }

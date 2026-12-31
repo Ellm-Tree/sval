@@ -24,6 +24,10 @@
   const { isPrivateOnly, profilePanel, startedPanel } =
     window.SvalSettingsHelpers;
   const ui = window.SvalSettingsUI;
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings-sync.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
@@ -60,8 +64,8 @@
    */
   function offerFailureText(reason) {
     return lazy.folderProblem(reason) === "gone"
-      ? "Sval can't find the sync folder."
-      : "Sval can't reach the sync folder.";
+      ? text("settings-sync-offer-folder-gone")
+      : text("settings-sync-offer-folder-unreachable");
   }
 
   const SvalPairingSettings = {
@@ -203,16 +207,9 @@
       const named = root ? lazy.SvalPanelModel.friendlyFolderName(root) : "";
       ui._setText(
         this._els.offerFolder,
-        root
-          ? `Sval shows a code to type on the new device. Both devices ` +
-              `must sync with ${named}.`
-          : ""
+        root ? text("settings-sync-offer-folder", { folder: named }) : ""
       );
-      ui._setText(
-        this._els.offerWhere,
-        "On the new device, go to Settings › Sync and devices, choose " +
-          "Enter code…, and type this code."
-      );
+      ui._setText(this._els.offerWhere, text("settings-sync-offer-where"));
       this._els.offerFolder.title = root ?? "";
     },
 
@@ -277,7 +274,7 @@
         this._claimLanded({
           status: "success",
           reason: "found-key",
-          text: "Sval found your sync key in the sync folder.",
+          text: text("settings-sync-claim-found-key"),
           action: null,
         });
         return;
@@ -292,20 +289,17 @@
         {
           icon: "key",
           state: "enter-code",
-          title: "Enter code",
-          body:
-            "On a device that is currently syncing to this location, go to " +
-            "Settings › Sync and devices › Add a device. Both devices must " +
-            `sync with ${named}.`,
+          title: text("settings-sync-claim-title"),
+          body: text("settings-sync-claim-body", { folder: named }),
           field: {
-            label: "Code",
+            label: text("settings-sync-claim-field"),
             placeholder: "XXXX-XXXX-XXXX",
-            validate: text =>
-              lazy.SvalPanelModel.normalizeCode(text)
+            validate: typed =>
+              lazy.SvalPanelModel.normalizeCode(typed)
                 ? ""
-                : "A code has 12 letters and numbers, like K7Q4-8MTZ-3RJW.",
+                : text("settings-sync-claim-invalid"),
           },
-          primary: "Enter code",
+          primary: text("settings-sync-claim-confirm"),
           onButton: (id, dialog) => {
             if (id === "ok") {
               this._claimIn(dialog, root);
@@ -335,7 +329,7 @@
       }
 
       this._els.pairingOpen.disabled = true;
-      this._sayOffer("making", "Making the code…");
+      this._sayOffer("making", text("settings-sync-offer-making"));
       // Add a device shows only on a device whose key works; one that went
       // since the page drew it is redrawn, which withdraws the flow.
       const sync = await lazy.SvalIdentity.syncKey().catch(() => null);
@@ -378,7 +372,7 @@
       this._countdown = setInterval(() => this._tick(), this._countdownTickMs);
       // One announcement for the one thing that happened, rather than letting
       // the countdown say it once a second.
-      this._sayOffer("ready", "The code works for an hour.");
+      this._sayOffer("ready", text("settings-sync-offer-ready"));
       this._els.offerCode.focus();
       this._els.offerCode.select();
     },
@@ -497,15 +491,18 @@
       }
       const remaining = this._offer.expiresAt - lazy.SvalClock.now();
       if (remaining <= 0) {
-        this.withdrawOffer(
-          "The code expired. For a new code, select Add a device… again.",
-          "expired"
-        );
+        this.withdrawOffer(text("settings-sync-offer-expired"), "expired");
         return;
       }
       const seconds = Math.ceil(remaining / 1000);
       const minutes = Math.floor(seconds / 60);
-      this._els.offerCountdown.textContent = `Expires in ${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+      this._els.offerCountdown.textContent = text(
+        "settings-sync-offer-expires",
+        {
+          minutes: String(minutes),
+          seconds: String(seconds % 60).padStart(2, "0"),
+        }
+      );
 
       this._ticks++;
       if (this._ticks % this._offerCheckTicks === 0) {
@@ -552,7 +549,7 @@
       this._els.offerCode.value = "";
       this._els.offerCountdown.textContent = "";
       this.choosePath("");
-      this._sayOffer("used", "The new device used the code.");
+      this._sayOffer("used", text("settings-sync-offer-used"));
     },
 
     _stopCountdown() {
@@ -585,7 +582,7 @@
         } catch (err) {
           this._sayOffer(
             "not-withdrawn",
-            "Sval couldn't cancel the code. The code expires within the hour."
+            text("settings-sync-offer-not-withdrawn")
           );
         }
       }
@@ -617,15 +614,12 @@
         lazy.SvalLog.warn(
           `copying the pairing code failed: ${lazy.SvalLog.errorName(err)}`
         );
-        this._sayOffer(
-          "not-copied",
-          "Sval couldn't copy the code. The code is selected."
-        );
+        this._sayOffer("not-copied", text("settings-sync-offer-not-copied"));
         this._els.offerCode.focus();
         this._els.offerCode.select();
         return;
       }
-      this._els.offerCopy.showDone("Copied");
+      this._els.offerCopy.showDone(text("settings-sync-offer-copied"));
     },
 
     /**
@@ -646,7 +640,7 @@
       dialog.setButton("ok", { disabled: true });
       dialog.update({
         state: "looking",
-        warning: "Looking for the code…",
+        warning: text("settings-sync-claim-looking"),
         waiting: true,
       });
       this._claims.start(
@@ -677,7 +671,7 @@
           this._stopLooking(
             dialog,
             "no-match",
-            "The code didn't work. Check the code, or get a new code."
+            text("settings-sync-claim-no-match")
           );
           return;
         case "failed":
@@ -687,7 +681,7 @@
           this._stopLooking(
             dialog,
             "unreadable",
-            "Sval can't read the sync folder."
+            text("settings-sync-claim-unreadable")
           );
           return;
       }
@@ -706,18 +700,14 @@
         dialog.update({
           state: gone ? "folder-missing" : "folder-unreachable",
           warning: gone
-            ? `Sval can't find ${named}. If ${named} is on a drive, ` +
-              "connect the drive."
-            : `Sval can't reach ${named}. Sval keeps looking for the code ` +
-              `until ${named} is reachable.`,
+            ? text("settings-sync-claim-folder-gone", { folder: named })
+            : text("settings-sync-claim-folder-unreachable", { folder: named }),
         });
         return;
       }
       dialog.update({
         state: "waiting",
-        warning:
-          `Sval hasn't found the code in ${named} yet. The code can take a ` +
-          `few minutes to reach ${named}.`,
+        warning: text("settings-sync-claim-waiting", { folder: named }),
         waiting: true,
       });
     },
@@ -762,7 +752,7 @@
 
       dialog.update({
         state: "joining",
-        warning: "Joining…",
+        warning: text("settings-sync-claim-joining"),
         waiting: true,
       });
 

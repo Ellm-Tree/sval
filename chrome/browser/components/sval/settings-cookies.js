@@ -24,29 +24,34 @@
     "moz-src:///browser/components/sval/SvalTrackingSettings.sys.mjs"
   );
 
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
+
   const GROUP_ID = "svalCookies";
   const COOKIE_PREF = "network.cookie.cookieBehavior";
 
   /** What each `network.cookie.cookieBehavior` value is called. */
   const WORDS = new Map([
-    [Ci.nsICookieService.BEHAVIOR_ACCEPT, "Allow every cookie"],
+    [Ci.nsICookieService.BEHAVIOR_ACCEPT, text("settings-cookies-allow-all")],
     [
       Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN,
-      "Keep each site's cookies to that site",
+      text("settings-cookies-partition"),
     ],
     [
       Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER,
-      "Block cookies from trackers",
+      text("settings-cookies-block-trackers"),
     ],
     [
       Ci.nsICookieService.BEHAVIOR_LIMIT_FOREIGN,
-      "Block cookies from sites you haven't visited",
+      text("settings-cookies-block-unvisited"),
     ],
     [
       Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN,
-      "Block cookies from other sites",
+      text("settings-cookies-block-other-sites"),
     ],
-    [Ci.nsICookieService.BEHAVIOR_REJECT, "Block every cookie"],
+    [Ci.nsICookieService.BEHAVIOR_REJECT, text("settings-cookies-block-all")],
   ]);
 
   const OPTIONS = new Map(CHOICES)
@@ -90,14 +95,14 @@
           icon: "cookies",
           iconSrc: "chrome://browser/skin/controlcenter/3rdpartycookies.svg",
           controlAttrs: {
-            label: "Cookies and site data",
-            searchkeywords: "cookies site data storage third party",
+            label: text("settings-cookies-label"),
+            searchkeywords: text("settings-cookies-keywords"),
           },
           items: [
             {
               id: "svalCookieBehavior",
               control: "sval-select",
-              controlAttrs: { label: "Cookies" },
+              controlAttrs: { label: text("settings-cookies-behavior") },
               options: OPTIONS.map(({ value }) => ({
                 value,
                 controlAttrs: { label: WORDS.get(Number(value)) },

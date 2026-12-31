@@ -17,6 +17,7 @@
     openCardDialog: "moz-src:///browser/components/sval/SvalCardArt.sys.mjs",
     renderCard: "moz-src:///browser/components/sval/SvalCardArt.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
+    textFrom: "moz-src:///browser/components/sval/SvalText.sys.mjs",
   });
 
   const { htmlElement } = ChromeUtils.importESModule(
@@ -33,8 +34,9 @@
     const button = htmlElement(document, "button");
     button.id = "svalCard";
     button.type = "button";
-    button.title = "Your Sval Card";
-    button.setAttribute("aria-label", "Your Sval Card");
+    const label = lazy.textFrom("sval/common.ftl")("about-card-button");
+    button.title = label;
+    button.setAttribute("aria-label", label);
     const name = htmlElement(document, "p");
     name.id = "svalCardName";
     name.textContent = lazy.cardName(card);

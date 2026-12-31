@@ -73,6 +73,9 @@ import {
   reportActivity,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import { detect } from "moz-src:///browser/components/sval/SvalAgentChallenge.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/agents.ftl");
 
 const lazy = {};
 // Lazy: the Markup tools import this module.
@@ -280,7 +283,7 @@ export class ToolCall {
    */
   report(site) {
     this.reported = { browser: this.browser, site };
-    reportActivity(this.browser, this.tool.activity, site);
+    reportActivity(this.browser, text(this.tool.activity), site);
   }
 
   /**
@@ -292,7 +295,12 @@ export class ToolCall {
   ended(succeeded) {
     if (this.reported) {
       const { browser, site } = this.reported;
-      reportActivity(browser, succeeded ? this.tool.did : "", site, false);
+      reportActivity(
+        browser,
+        succeeded ? text(this.tool.did) : "",
+        site,
+        false
+      );
     }
   }
 

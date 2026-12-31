@@ -10,15 +10,19 @@
 import { MAX_WAITING_CALLS } from "moz-src:///browser/components/sval/SvalAgentAlerts.sys.mjs";
 import { ToolError } from "moz-src:///browser/components/sval/SvalAgentErrors.sys.mjs";
 import {
-  NARROW_SUB,
-  WIDE_SUB,
+  narrowSub,
+  wideSub,
 } from "moz-src:///browser/components/sval/SvalScopeMenu.sys.mjs";
 import { scopeOfName } from "moz-src:///browser/components/sval/SvalSite.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
-export const CHOICES = Object.freeze([
-  Object.freeze({ id: "allow", label: "Allow" }),
-  Object.freeze({ id: "deny", label: "Deny" }),
-]);
+const text = textFrom("sval/agents.ftl");
+
+/** @returns {object[]} Allow and Deny, for an alert to add to. */
+export const allowOrDeny = () => [
+  { id: "allow", label: text("agents-ask-allow") },
+  { id: "deny", label: text("agents-ask-deny") },
+];
 
 /**
  * The "Remember for" menu of an alert whose answer is saved for `host`
@@ -38,8 +42,8 @@ export function scopeMenuOf(host) {
   return {
     value: scope.host,
     choices: [
-      { id: scope.host, label: scope.host, sub: NARROW_SUB },
-      { id: scope.site, label: scope.site, sub: WIDE_SUB },
+      { id: scope.host, label: scope.host, sub: narrowSub() },
+      { id: scope.site, label: scope.site, sub: wideSub() },
     ],
   };
 }

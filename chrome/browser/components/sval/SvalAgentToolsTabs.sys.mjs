@@ -108,8 +108,8 @@ export const openTab = {
   annotations: MOVES,
   page: null,
   actsOn: args => agentSiteOf(args.url),
-  activity: "Opening a tab",
-  did: "Opened a tab",
+  activity: "agents-doing-open-tab",
+  did: "agents-did-open-tab",
   run: async (call, { url }) => json(await openPage(call, url)),
 };
 
@@ -162,8 +162,8 @@ export const navigateTab = {
       ? null
       : agentSiteOf(args.to);
   },
-  activity: "Going to a page",
-  did: "Went to a page",
+  activity: "agents-doing-navigate",
+  did: "agents-did-navigate",
   namesWhereItGoes: true,
   async run(call, { tab, to }) {
     const { browser } = call;

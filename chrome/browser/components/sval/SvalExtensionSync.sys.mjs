@@ -17,6 +17,9 @@
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/extensions.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -68,33 +71,35 @@ const AMO_HOST = "addons.mozilla.org";
 export const REMOVE_WHERE_STATE = "remove-extension-where";
 
 /**
- * What the dialog says, by add-on type. A theme keeps no `storage.sync`
- * data, so removing one everywhere deletes no settings.
+ * The messages of what the dialog says, by add-on type. A theme keeps no
+ * `storage.sync` data, so removing one everywhere deletes no settings.
  */
 const REMOVE_WHERE = {
   extension: {
-    body: "Your other devices keep the extension unless you remove the extension from all devices.",
-    warning:
-      "Removing the extension from all devices also deletes the extension's synced settings.",
+    body: "extensions-sync-remove-body-extension",
+    warning: "extensions-sync-remove-warning-extension",
   },
   theme: {
-    body: "Your other devices keep the theme unless you remove the theme from all devices.",
+    body: "extensions-sync-remove-body-theme",
   },
 };
 
-/** The notice's words, by which types the other devices' add-ons are. */
+/**
+ * The messages of the notice's words, by which types the other devices'
+ * add-ons are.
+ */
 const NOTICE = {
   extension: {
-    text: "You have extensions on your other devices that aren't on this device.",
-    show: "Show Extensions",
+    body: "extensions-sync-notice-extensions",
+    show: "extensions-sync-notice-show-extensions",
   },
   theme: {
-    text: "You have themes on your other devices that aren't on this device.",
-    show: "Show Themes",
+    body: "extensions-sync-notice-themes",
+    show: "extensions-sync-notice-show-themes",
   },
   both: {
-    text: "You have extensions and themes on your other devices that aren't on this device.",
-    show: "Show Extensions",
+    body: "extensions-sync-notice-both",
+    show: "extensions-sync-notice-show-extensions",
   },
 };
 
@@ -489,15 +494,15 @@ export class SvalExtensionSync {
     this.#noticed = new Set(missing);
     const types = new Set(others.map(entry => entry.type));
     const words = NOTICE[types.size > 1 ? "both" : [...types][0]];
-    lazy.showNotice(NOTICE_KEY, words.text, [
+    lazy.showNotice(NOTICE_KEY, text(words.body), [
       {
         key: "show",
-        label: words.show,
+        label: text(words.show),
         run: () => this.#openSettings(),
       },
       {
         key: "off",
-        label: "Don't Show Again",
+        label: text("extensions-sync-notice-off"),
         run: () => this.#prefs.setBoolPref(NOTICE_OFF_PREF, true),
       },
     ]);
@@ -550,11 +555,11 @@ export class SvalExtensionSync {
       icon: "trash",
       tone: "danger",
       state: REMOVE_WHERE_STATE,
-      title: `Remove ${addon.name}?`,
-      body,
-      warning,
-      extra: "Remove from This Device",
-      primary: "Remove from All Devices",
+      title: text("extensions-sync-remove-title", { name: addon.name }),
+      body: text(body),
+      warning: warning && text(warning),
+      extra: text("extensions-sync-remove-here"),
+      primary: text("extensions-sync-remove-everywhere"),
     });
     if (answer.ok) {
       await sync.removeEverywhere(addon);

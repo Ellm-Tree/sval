@@ -9,6 +9,11 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { ShortcutUtils } from "resource://gre/modules/ShortcutUtils.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
+// The site menu's file holds the names of the commands it lists.
+const siteText = textFrom("sval/site.ftl");
 
 /** Firefox's sidebar toggle, which shows and hides Sval's panel. */
 export const PANEL_TOGGLE_KEY = "toggleSidebarKb";
@@ -136,19 +141,19 @@ export function describeOpenKey(button, label) {
 }
 
 /**
- * A key cap holding `text`, which `sval-keycap.css` draws. Every cap in the
+ * A key cap holding `combination`, which `sval-keycap.css` draws. Every cap in the
  * browser's windows is made here; Home, Settings and the first run make
  * theirs in their own pages with the same element and class.
  *
  * @param {Document} doc
- * @param {string} text A combination as {@link keycap} or
+ * @param {string} combination As {@link keycap} or
  *   `ShortcutUtils.prettifyShortcut` writes it.
  * @returns {HTMLElement} A `<kbd>`.
  */
-export function keyCapElement(doc, text) {
+export function keyCapElement(doc, combination) {
   const cap = doc.createElementNS("http://www.w3.org/1999/xhtml", "kbd");
   cap.className = "sval-keycap";
-  cap.textContent = text;
+  cap.textContent = combination;
   return cap;
 }
 
@@ -207,28 +212,58 @@ export const STYLE_KEY = "sval-key-site-style";
 export const MARKUP_KEY = "sval-key-markup";
 
 /**
- * The site style editor's name, which the site menu, the shortcuts pane and
- * the editor itself use. A menu item that opens it adds "…".
+ * @returns {string} The site style editor's name, which the site menu, the
+ *   shortcuts pane and the editor itself use.
  */
-export const STYLE_NAME = "Colorshift this site";
+export function styleName() {
+  return siteText("site-controls-colorshift-name");
+}
 
 /**
  * The element picker's modes' names, by mode, which their buttons, the site
- * menu, the Tab menu and the shortcuts pane all use. A menu item that
- * starts a mode adds "…", since the mode waits for a choice in the page.
+ * menu and the shortcuts pane all use.
  */
 export const MODE_NAMES = {
-  remove: "Remove from this site",
-  snip: "Snip",
+  get remove() {
+    return siteText("site-controls-remove-name");
+  },
+  get snip() {
+    return siteText("site-controls-snip-name");
+  },
 };
 
 /**
- * Names for keys `ShortcutUtils` has no string for (`keys.properties`).
+ * The Tab menu's item for each of the element picker's modes: the mode's
+ * name and "…", since the mode waits for a choice in the page.
+ */
+export const MODE_MENU_LABELS = {
+  get remove() {
+    return text("keys-mode-menu-remove");
+  },
+  get snip() {
+    return text("keys-mode-menu-snip");
+  },
+};
+
+/**
+ * The messages that name the keys `ShortcutUtils` has no string for
+ * (`keys.properties`).
  */
 const KEY_NAMES = {
-  VK_SPACE: "Space",
-  VK_CONTEXT_MENU: "Menu key",
+  VK_SPACE: "keys-name-space",
+  VK_CONTEXT_MENU: "keys-name-menu",
 };
+
+/**
+ * @param {string} keycode A `<key>`'s `keycode`.
+ * @param {string} key A `<key>`'s `key`.
+ * @returns {string} The key's name.
+ */
+function keyName(keycode, key) {
+  return keycode in KEY_NAMES
+    ? text(KEY_NAMES[keycode])
+    : ShortcutUtils.getKeyString(keycode, key);
+}
 
 /** The DOM `key` value of each keycode Sval's keys use, for ARIA. */
 const ARIA_KEYS = {
@@ -259,8 +294,7 @@ const ARIA_KEYS = {
  */
 export function shortcutText({ modifiers, keycode, key }) {
   return (
-    ShortcutUtils.getModifierString(modifiers ?? "") +
-    (KEY_NAMES[keycode] ?? ShortcutUtils.getKeyString(keycode, key))
+    ShortcutUtils.getModifierString(modifiers ?? "") + keyName(keycode, key)
   );
 }
 
@@ -282,7 +316,7 @@ export function shortcutCaps({ modifiers, keycode, key }) {
     AppConstants.platform === "macosx"
       ? [...held]
       : held.split("+").filter(Boolean);
-  caps.push(KEY_NAMES[keycode] ?? ShortcutUtils.getKeyString(keycode, key));
+  caps.push(keyName(keycode, key));
   return caps;
 }
 
@@ -317,16 +351,16 @@ export const CAPS_JOINER = AppConstants.platform === "macosx" ? "" : "+";
  * modifier glyphs then the key, or the words another platform joins with
  * "+".
  *
- * @param {string} text As {@link shortcutText} answers.
+ * @param {string} shortcut As {@link shortcutText} answers.
  * @returns {string[]}
  */
-export function capsOf(text) {
+export function capsOf(shortcut) {
   if (AppConstants.platform === "macosx") {
-    const held = text.match(/^[⌃⌥⇧⌘]*/u)[0];
-    const rest = text.slice(held.length);
+    const held = shortcut.match(/^[⌃⌥⇧⌘]*/u)[0];
+    const rest = shortcut.slice(held.length);
     return [...held, ...(rest ? [rest] : [])];
   }
-  return text.split(/\+(?=.)/).filter(Boolean);
+  return shortcut.split(/\+(?=.)/).filter(Boolean);
 }
 
 /**
@@ -348,11 +382,11 @@ export function markedCaps(caps) {
  * @returns {string}
  */
 export function clickCaps(modifiers) {
-  const text = clickText(modifiers);
-  const at = text.length - "click".length;
+  const click = clickText(modifiers);
+  const at = click.length - "click".length;
   const mac = AppConstants.platform === "macosx";
   // The modifiers end in the "-" or "+" that joins them to the click.
-  const held = text.slice(0, at - 1);
+  const held = click.slice(0, at - 1);
   return `${markedCaps(capsOf(held))}${mac ? "-" : "+"}click`;
 }
 
@@ -435,7 +469,7 @@ export function keyOf(el) {
  * @param {Element} button The header's panel toggle.
  */
 export function describePanelToggle(button) {
-  describeKey(button, PANEL_TOGGLE_KEY, "Show or hide Workspaces");
+  describeKey(button, PANEL_TOGGLE_KEY, text("keys-panel-toggle"));
 }
 
 /**
@@ -462,7 +496,10 @@ export function describeKey(button, keyId, label, keys = button.ownerDocument) {
   }
   button.setAttribute(
     tooltip,
-    `${label} (${ShortcutUtils.prettifyShortcut(key)})`
+    text("keys-tooltip-with-shortcut", {
+      label,
+      shortcut: ShortcutUtils.prettifyShortcut(key),
+    })
   );
   button.setAttribute("aria-keyshortcuts", ariaShortcut(keyOf(key)));
 }

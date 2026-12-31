@@ -18,6 +18,10 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
@@ -276,7 +280,7 @@
               htmlElement(document, "span", {}, checkbox.label)
             )
           : null,
-        button("cancel", "Cancel"),
+        button("cancel", text("settings-ui-cancel")),
         extra ? button("extra", extra) : null,
         button("ok", ok, tone === "danger" ? "danger" : "primary")
       );
@@ -381,7 +385,7 @@
       label,
       name,
       placeholder = "",
-      text = "",
+      text: held = "",
       mono = true,
       inputs = [],
       read,
@@ -396,7 +400,7 @@
         id,
         placeholder,
         spellcheck: false,
-        value: text,
+        value: held,
         dataset: { svalKey: key },
       });
       const add = htmlElement(
@@ -407,13 +411,13 @@
           size: "small",
           dataset: { svalKey: `${key}-add` },
         },
-        "Add"
+        text("settings-ui-add")
       );
       const cancel = htmlElement(
         document,
         "sval-button",
         { size: "small", dataset: { svalKey: `${key}-cancel` } },
-        "Cancel"
+        text("settings-ui-cancel")
       );
       const preview = htmlElement(document, "p", {
         className: "sval-note",
@@ -558,7 +562,10 @@
      * @param {boolean} narrowed
      */
     _found(line, shown, total, narrowed) {
-      this._say(line, narrowed ? `${shown} of ${total}` : "");
+      this._say(
+        line,
+        narrowed ? text("settings-ui-found", { shown, total }) : ""
+      );
       line.dataset.shown = narrowed ? shown : "";
       line.dataset.total = narrowed ? total : "";
     },
@@ -567,15 +574,15 @@
      * The visible label above an add row's field, which also names it.
      *
      * @param {Element} input The `sval-field`, with its id set.
-     * @param {string} text
+     * @param {string} label
      * @returns {HTMLLabelElement}
      */
-    _fieldLabel(input, text) {
+    _fieldLabel(input, label) {
       return htmlElement(
         document,
         "label",
         { className: "sval-field-label", htmlFor: input.id },
-        text
+        label
       );
     },
 
@@ -592,16 +599,16 @@
     },
 
     /**
-     * Writes `text` into `el` only when it differs. This page redraws after
+     * Writes `words` into `el` only when it differs. This page redraws after
      * every pass Sval runs, and rewriting identical text costs a paint (see
      * `SvalPanel.drawIndicator`).
      *
      * @param {Element} el
-     * @param {string} text
+     * @param {string} words
      */
-    _setText(el, text) {
-      if (el.textContent !== text) {
-        el.textContent = text;
+    _setText(el, words) {
+      if (el.textContent !== words) {
+        el.textContent = words;
       }
     },
 
@@ -634,7 +641,7 @@
                 size: "small",
                 dataset: { svalKey: key },
               },
-              "Undo"
+              text("settings-ui-undo")
             )
           );
         }
@@ -761,11 +768,15 @@
     _subPageHead({ id, back = "", onBack, title = "", icon = "" }) {
       let backButton = null;
       if (back) {
-        backButton = this._iconButton("back", `Back to ${back}`, {
-          className: "sval-settings-back",
-          id: `${id}-back`,
-          size: "default",
-        });
+        backButton = this._iconButton(
+          "back",
+          text("settings-ui-back", { category: back }),
+          {
+            className: "sval-settings-back",
+            id: `${id}-back`,
+            size: "default",
+          }
+        );
         backButton.addEventListener("click", () => onBack());
       }
       const heading = htmlElement(

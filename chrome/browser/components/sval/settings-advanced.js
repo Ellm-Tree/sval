@@ -14,6 +14,10 @@
 
 {
   const { prefSetting } = window.SvalSettingsHelpers;
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
 
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
@@ -30,12 +34,12 @@
 
   /** How much `SvalLog` writes, with each level's name. */
   const LOG_LEVELS = [
-    ["Off", "Off"],
-    ["Error", "Errors"],
-    ["Warn", "Warnings"],
-    ["Info", "Info"],
-    ["Debug", "Debug"],
-    ["All", "Everything"],
+    [text("settings-log-level-off"), "Off"],
+    ["Error", text("settings-log-level-error")],
+    ["Warn", text("settings-log-level-warn")],
+    [text("settings-log-level-info"), "Info"],
+    [text("settings-log-level-debug"), "Debug"],
+    ["All", text("settings-log-level-all")],
   ];
 
   window.SvalAboutSettings = {
@@ -75,17 +79,18 @@
           headingLevel: 2,
           icon: "update",
           controlAttrs: {
-            label: "Release candidates",
-            searchkeywords: "release candidate beta updates",
+            label: text("settings-release-candidates-label"),
+            searchkeywords: text("settings-release-candidates-keywords"),
           },
           items: [
             {
               id: "svalReleaseCandidates",
               controlAttrs: {
                 id: "sval-release-candidates",
-                label: "Receive release candidate updates",
-                description:
-                  "Try each release before the release ships. Regular releases still arrive either way.",
+                label: text("settings-release-candidates-receive-label"),
+                description: text(
+                  "settings-release-candidates-receive-description"
+                ),
               },
             },
           ],
@@ -94,8 +99,8 @@
           headingLevel: 2,
           icon: "profiler",
           controlAttrs: {
-            label: "Diagnostics log level",
-            searchkeywords: "log console debug diagnostics",
+            label: text("settings-log-level-label"),
+            searchkeywords: text("settings-log-level-keywords"),
           },
           items: [
             {
@@ -103,7 +108,7 @@
               control: "sval-select",
               controlAttrs: {
                 id: "sval-loglevel",
-                label: "Choose how much Sval writes to the Browser Console",
+                label: text("settings-log-level-choose"),
               },
               options: LOG_LEVELS.map(([value, label]) => ({
                 value,
@@ -116,9 +121,9 @@
           headingLevel: 2,
           icon: "settings",
           controlAttrs: {
-            label: "Advanced preferences",
-            description: "A wrong value in about:config can break Sval.",
-            searchkeywords: "about:config preferences",
+            label: text("settings-about-config-label"),
+            description: text("settings-about-config-description"),
+            searchkeywords: text("settings-about-config-keywords"),
           },
           items: [
             {
@@ -126,7 +131,7 @@
               control: "sval-button",
               controlAttrs: {
                 id: "sval-advanced-open",
-                label: "Open about:config",
+                label: text("settings-about-config-open"),
               },
             },
           ],
@@ -135,10 +140,9 @@
           headingLevel: 2,
           icon: "info",
           controlAttrs: {
-            label: "Troubleshooting information",
-            description:
-              "See details about Sval and your computer to share when you report a problem.",
-            searchkeywords: "about:support troubleshooting support diagnostics",
+            label: text("settings-troubleshooting-label"),
+            description: text("settings-troubleshooting-description"),
+            searchkeywords: text("settings-troubleshooting-keywords"),
           },
           items: [
             {
@@ -146,7 +150,7 @@
               control: "sval-button",
               controlAttrs: {
                 id: "sval-troubleshooting-open",
-                label: "Open about:support",
+                label: text("settings-troubleshooting-open"),
               },
             },
           ],

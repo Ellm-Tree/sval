@@ -13,6 +13,10 @@
  * failing pass every few seconds cannot keep reopening it.
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   openSvalDialog: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
@@ -28,22 +32,19 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalFeedbackForm.sys.mjs",
 });
 
-/** Spec §4's two dialogs. */
+/** Spec §4's two dialogs, each with the messages of its words. */
 const KINDS = {
   save: {
-    title: "Sval can't save your changes",
-    warning: "Sval won't keep the changes you make.",
-    primary: "Try Again",
+    title: "critical-save-title",
+    warning: "critical-save-warning",
+    primary: "critical-save-try-again",
   },
   open: {
-    title: "Sval can't open your Workspaces",
-    warning: "",
-    primary: "Restart",
+    title: "critical-open-title",
+    warning: null,
+    primary: "critical-open-restart",
   },
 };
-
-/** What the dialog for a copy that does not open offers beside Restart. */
-export const RESTORE_LABEL = "Restore from Backup…";
 
 /**
  * Each window's state: `{ kind, cause, retry, report, open, page }`, where
@@ -68,7 +69,7 @@ export const SvalCritical = {
     if (state) {
       Object.assign(state, { kind, cause, retry });
       state.page?.update(this._text(state));
-      state.page?.setButton("ok", { label: KINDS[kind].primary });
+      state.page?.setButton("ok", { label: text(KINDS[kind].primary) });
       return;
     }
     state = { kind, cause, retry, report: "idle", open: false, page: null };
@@ -107,15 +108,19 @@ export const SvalCritical = {
   current(win) {
     const state = states.get(win);
     return state
-      ? { kind: state.kind, cause: state.cause, title: KINDS[state.kind].title }
+      ? {
+          kind: state.kind,
+          cause: state.cause,
+          title: text(KINDS[state.kind].title),
+        }
       : null;
   },
 
   _text({ kind, cause }) {
     return {
-      title: KINDS[kind].title,
+      title: text(KINDS[kind].title),
       body: (cause && lazy.LOCAL_CAUSE_TEXT[cause]) || "",
-      warning: KINDS[kind].warning,
+      warning: KINDS[kind].warning ? text(KINDS[kind].warning) : "",
     };
   },
 
@@ -127,9 +132,12 @@ export const SvalCritical = {
         tone: "critical",
         ...this._text(state),
         closeButton: true,
-        primary: KINDS[state.kind].primary,
+        primary: text(KINDS[state.kind].primary),
         secondary: null,
-        alternative: state.kind === "open" ? RESTORE_LABEL : undefined,
+        // What the dialog for a copy that does not open offers beside
+        // Restart.
+        alternative:
+          state.kind === "open" ? text("critical-open-restore") : undefined,
         extra:
           state.report === "sent"
             ? lazy.REPORT_SENT_LABEL
@@ -144,7 +152,7 @@ export const SvalCritical = {
           // A `show` while the dialog waited in the queue changed the state
           // after the dialog's arguments were made.
           page.update(this._text(state));
-          page.setButton("ok", { label: KINDS[state.kind].primary });
+          page.setButton("ok", { label: text(KINDS[state.kind].primary) });
           if (state.report === "sent") {
             page.setButton("extra", { disabled: true });
           }
@@ -251,9 +259,9 @@ export const SvalCritical = {
       icon: "critical",
       tone: "critical",
       state: "restore-before-update-failed",
-      title: "Sval couldn't restore the sync data from before the update",
-      body: "Sval keeps syncing with your data from after the update.",
-      primary: "OK",
+      title: text("critical-restore-before-update-title"),
+      body: text("critical-restore-before-update-body"),
+      primary: text("critical-restore-before-update-ok"),
       secondary: null,
     });
   },
@@ -267,7 +275,7 @@ export const SvalCritical = {
    * @param {object} state
    */
   async _report(win, state) {
-    const { title } = KINDS[state.kind];
+    const title = text(KINDS[state.kind].title);
     const context = state.cause ? `${title} (${state.cause})` : title;
     if (await lazy.SvalFeedbackForm.open(win, { context })) {
       state.report = "sent";

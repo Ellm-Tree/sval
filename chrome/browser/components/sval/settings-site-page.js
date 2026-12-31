@@ -28,11 +28,15 @@
 
 {
   const ui = window.SvalSettingsUI;
-  const { counted, currentSiteSession, inPrivateWindow, profilePanel } =
+  const { currentSiteSession, inPrivateWindow, profilePanel } =
     window.SvalSettingsHelpers;
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings-sites.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
@@ -44,7 +48,7 @@
       "moz-src:///browser/components/sval/SvalExtensionSites.sys.mjs",
     PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
     SvalForgetSite: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
-    FAILED_REASON: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
+    failedReason: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
     LABELS: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
     figureOf: "moz-src:///browser/components/sval/SvalForgetSite.sys.mjs",
     hostsWithChoices:
@@ -173,9 +177,9 @@
 
   /** The JavaScript card's choices, as `SvalJavascript.rules()` holds them. */
   const JAVASCRIPT_CHOICES = [
-    ["", "Default"],
-    ["allow", "Allowed"],
-    ["block", "Blocked"],
+    ["", text("settings-sites-page-choice-default")],
+    ["allow", text("settings-sites-page-javascript-allowed")],
+    ["block", text("settings-sites-page-javascript-blocked")],
   ];
 
   /**
@@ -200,12 +204,13 @@
 
   /**
    * @param {string[]} words
-   * @returns {string} The words as a list: "A", "A and B", "A, B, and C".
+   * @returns {string} The words as a list, in English "A", "A and B" or
+   *   "A, B, and C".
    */
   const listed = words =>
-    words.length < 3
-      ? words.join(" and ")
-      : `${words.slice(0, -1).join(", ")}, and ${words.at(-1)}`;
+    new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+      type: "conjunction",
+    }).format(words);
 
   /**
    * @param {number} bytes
@@ -214,10 +219,10 @@
   const sizeOf = bytes => lazy.DownloadUtils.convertByteUnits(bytes).join(" ");
 
   /** What a workspace with no name reads as, as the panel draws it. */
-  const UNTITLED = "Untitled Workspace";
+  const UNTITLED = text("settings-sites-page-data-untitled");
 
   /** Why a jar did not clear: the only failure `SvalSiteData` reports. */
-  const NOT_CLEARED = "Not cleared. Sval couldn't write to the disk.";
+  const NOT_CLEARED = text("settings-sites-page-data-not-cleared");
 
   const SvalSitePageSettings = {
     /**
@@ -315,7 +320,7 @@
       const page = byId("sval-site-page");
       const head = ui._subPageHead({
         id: "sval-site",
-        back: "Sites",
+        back: text("settings-sites-page-back"),
         onBack: () => this._backToSites(),
       });
       // Holds Add an address while the page has no "Applies to" select
@@ -325,15 +330,18 @@
         className: "sval-site-more",
         type: "icon ghost",
         iconSrc: "chrome://global/skin/icons/more.svg",
-        title: "More",
+        title: text("settings-sites-page-more"),
         hidden: true,
-        attrs: { "aria-label": "More for this site", "aria-haspopup": "menu" },
+        attrs: {
+          "aria-label": text("settings-sites-page-more-label"),
+          "aria-haspopup": "menu",
+        },
       });
       const addHost = htmlElement(
         document,
         "panel-item",
         { id: "sval-site-add-host" },
-        "Add an address…"
+        text("settings-sites-page-add-address-item")
       );
       const moreMenu = htmlElement(
         document,
@@ -345,7 +353,7 @@
       page.prepend(head);
       // A private window's choices last only as long as the window.
       const note = ui._notice("note", {
-        title: "Changes to this site last until you close this private window",
+        title: text("settings-sites-page-private-note"),
       });
       note.id = "sval-site-note";
       note.hidden = true;
@@ -616,23 +624,36 @@
       const parts = [];
       const prefs = this._sitePrefs?.get(site) ?? {};
       if (prefs.zoom) {
-        parts.push(["zoom", `zoomed to ${Math.round(prefs.zoom * 100)}%`]);
+        parts.push([
+          "zoom",
+          text("settings-sites-page-stored-zoom", {
+            percent: Math.round(prefs.zoom * 100),
+          }),
+        ]);
       }
       if (prefs.spellcheck) {
         const [language] = Services.intl.getLocaleDisplayNames(undefined, [
           prefs.spellcheck,
         ]);
-        parts.push(["spellcheck", `spellchecked in ${language}`]);
+        parts.push([
+          "spellcheck",
+          text("settings-sites-page-stored-spellcheck", { language }),
+        ]);
       }
       if (prefs.upload) {
-        parts.push(["upload", "upload folder remembered"]);
+        parts.push(["upload", text("settings-sites-page-stored-upload")]);
       }
       const stored = this._siteStored(site);
       if (stored) {
         parts.push(
           stored.total
-            ? ["data", `${sizeOf(stored.total)} of site data`]
-            : ["cookies", "cookies"]
+            ? [
+                "data",
+                text("settings-sites-page-stored-data", {
+                  size: sizeOf(stored.total),
+                }),
+              ]
+            : ["cookies", text("settings-sites-page-stored-cookies")]
         );
       }
       return parts;
@@ -654,13 +675,20 @@
         const more = differences.length - 1;
         parts.push(
           more
-            ? `${first} and ${more} more choice${more === 1 ? "" : "s"}`
+            ? text("settings-sites-page-row-more-choices", {
+                first,
+                count: more,
+              })
             : first
         );
       }
       for (const [key, words] of stored) {
         const keeps = key === "data" || key === "cookies";
-        parts.push(keeps && parts.length ? `with ${words}` : words);
+        parts.push(
+          keeps && parts.length
+            ? text("settings-sites-page-row-with-stored", { stored: words })
+            : words
+        );
       }
       const line = parts.join(", ");
       return line && line[0].toUpperCase() + line.slice(1);
@@ -738,7 +766,9 @@
       ui._showSubPage(els.page, true);
       const title = document.querySelector("title");
       title.removeAttribute("data-l10n-id");
-      document.title = `${address ?? site} · Settings`;
+      document.title = text("settings-sites-page-document-title", {
+        site: address ?? site,
+      });
       this._readSiteData();
       this._readSiteMarkup(site);
       this._countSite(site);
@@ -760,29 +790,58 @@
     },
 
     /**
+     * @param {string} label The permission's name.
+     * @param {object} row One of the permissions card's rows.
+     * @param {boolean} named Whether the name says which address it is for.
+     * @returns {string} The accessible name of the row's control.
+     */
+    _permissionName(label, row, named) {
+      const { scheme, address } = row;
+      if (scheme && named) {
+        return text("settings-sites-page-permission-name-scheme-address", {
+          label,
+          scheme,
+          address,
+        });
+      }
+      if (scheme) {
+        return text("settings-sites-page-permission-name-scheme", {
+          label,
+          scheme,
+        });
+      }
+      return named
+        ? text("settings-sites-page-permission-name-address", {
+            label,
+            address,
+          })
+        : label;
+    },
+
+    /**
      * @param {string} site
-     * @param {string} text An address or a host, as typed or in `&scope=`.
+     * @param {string} typed An address or a host, as typed or in `&scope=`.
      * @returns {?string} The name it has choices of its own under, when it
      *   is narrower than `site`: a host under it, or either on one port
      *   (`scopeOfName`). Null for any other text.
      */
-    _hostOf(site, text) {
-      const { address } = lazy.addressOfEntry(text);
+    _hostOf(site, typed) {
+      const { address } = lazy.addressOfEntry(typed);
       const scope = address ? lazy.scopeOfName(address) : null;
       return scope?.choice && scope.site === site ? scope.host : null;
     },
 
     /**
      * @param {string} site
-     * @param {string} text An address, as typed or in `&scope=`.
+     * @param {string} typed An address, as typed or in `&scope=`.
      * @returns {{address: ?string, scope: ?string}} The address it names
      *   when that is one of `site`, and the host whose choices the address
      *   follows where that host can hold choices of its own (`_hostOf`).
      */
-    _placeOf(site, text) {
-      const read = lazy.addressOfEntry(text);
+    _placeOf(site, typed) {
+      const read = lazy.addressOfEntry(typed);
       return read.site === site
-        ? { address: read.address, scope: this._hostOf(site, text) }
+        ? { address: read.address, scope: this._hostOf(site, typed) }
         : { address: null, scope: null };
     },
 
@@ -799,14 +858,14 @@
      * Shows one address of the site, or the whole site with null, in place,
      * and keeps the address in the page's own so a reload comes back to it.
      *
-     * @param {?string} text An address of the site.
+     * @param {?string} place An address of the site.
      */
-    _setSiteScope(text) {
+    _setSiteScope(place) {
       const site = this._sitePage.site;
       if (!site) {
         return;
       }
-      const { address, scope } = this._placeOf(site, text ?? "");
+      const { address, scope } = this._placeOf(site, place ?? "");
       this._sitePage = {
         ...this._sitePage,
         address,
@@ -819,7 +878,9 @@
         "",
         `#${CATEGORY}-${subcategoryOf(site, { scope: address })}`
       );
-      document.title = `${address ?? site} · Settings`;
+      document.title = text("settings-sites-page-document-title", {
+        site: address ?? site,
+      });
       const els = this._siteEls;
       const fromBar = els.scope.contains(document.activeElement);
       this._drawSitePage();
@@ -900,12 +961,12 @@
         id: "sval-site-scope-select",
         className: "sval-site-scope-select",
         dataset: { svalKey: "site-scope" },
-        attrs: { "aria-label": "Applies to" },
+        attrs: { "aria-label": text("settings-sites-page-scope-label") },
       });
       select.options = [
-        [ALL, "Whole site"],
+        [ALL, text("settings-sites-page-scope-whole")],
         ...hosts.map(host => [host, host]),
-        [ADD_HOST, "Add an address…"],
+        [ADD_HOST, text("settings-sites-page-scope-add-address")],
       ];
       select.value = current;
       select.addEventListener("change", () => {
@@ -928,7 +989,7 @@
             className: "sval-site-scope-label",
             attrs: { "aria-hidden": "true" },
           },
-          "Applies to"
+          text("settings-sites-page-scope-label")
         ),
         select,
         // An address that is a host with choices of its own; any other
@@ -966,12 +1027,12 @@
       const row = ui._addRow({
         id: "sval-site-add-host-input",
         key: "site-add-host",
-        label: `Address on ${site}`,
-        name: "Add an address",
+        label: text("settings-sites-page-add-address-field", { site }),
+        name: text("settings-sites-page-add-address-name"),
         placeholder: this._siteAddressExample(site),
         text: this._sitePage.addingHost.text,
-        read: text => {
-          const { address, scope } = this._placeOf(site, text);
+        read: typed => {
+          const { address, scope } = this._placeOf(site, typed);
           if (address && address === scope) {
             return {
               can: true,
@@ -981,19 +1042,32 @@
           if (address) {
             return {
               can: true,
-              words: `Permissions are saved for ${address} alone. Other settings cover ${scope ?? "the whole site"}.`,
+              words: scope
+                ? text("settings-sites-page-add-address-covers-host", {
+                    address,
+                    host: scope,
+                  })
+                : text("settings-sites-page-add-address-covers-site", {
+                    address,
+                  }),
             };
           }
-          if (!text.trim()) {
-            return { can: false, words: `Type an address on ${site}.` };
+          if (!typed.trim()) {
+            return {
+              can: false,
+              words: text("settings-sites-page-add-address-empty", { site }),
+            };
           }
-          return { can: false, error: `Enter an address on ${site}.` };
+          return {
+            can: false,
+            error: text("settings-sites-page-add-address-invalid", { site }),
+          };
         },
-        onInput: text => {
-          this._sitePage.addingHost = { text };
+        onInput: typed => {
+          this._sitePage.addingHost = { text: typed };
         },
-        onAdd: text => {
-          const { address } = this._placeOf(site, text);
+        onAdd: typed => {
+          const { address } = this._placeOf(site, typed);
           if (address) {
             this._setSiteScope(address);
           }
@@ -1038,15 +1112,17 @@
           document,
           "h2",
           { className: "sval-eyebrow sval-site-whole-title" },
-          name === site ? "Whole site" : `For ${name}`
+          name === site
+            ? text("settings-sites-page-whole-title")
+            : text("settings-sites-page-host-title", { host: name })
         ),
         htmlElement(
           document,
           "p",
           { className: "sval-site-whole-note" },
           name === site
-            ? `These settings cover every address on ${site}.`
-            : `Anything not set for ${name} follows the whole site.`
+            ? text("settings-sites-page-whole-note", { site })
+            : text("settings-sites-page-host-note", { host: name })
         )
       );
     },
@@ -1263,7 +1339,10 @@
       const page = this._sitePage;
       const els = this._siteEls;
       ui._setText(els.title, page.site);
-      ui._setText(els.nothing, `Nothing is saved for ${page.site}.`);
+      ui._setText(
+        els.nothing,
+        text("settings-sites-page-nothing-saved", { site: page.site })
+      );
       els.nothing.hidden = page.held !== false;
       els.note.hidden = !inPrivateWindow();
       els.alert.hidden = !page.failed;
@@ -1307,13 +1386,13 @@
      * draw for the same thing.
      *
      * @param {string} icon A glyph of `settings.css`.
-     * @param {string} text
+     * @param {string} name
      * @param {object} [options]
      * @param {boolean} [options.heading] Whether it is the card's heading.
      * @returns {Element}
      */
-    _siteName(icon, text, { heading = false } = {}) {
-      const words = htmlElement(document, "span", {}, text);
+    _siteName(icon, name, { heading = false } = {}) {
+      const words = htmlElement(document, "span", {}, name);
       return htmlElement(
         document,
         heading ? "h2" : "span",
@@ -1384,11 +1463,11 @@
      * changed.
      *
      * @param {string} key
-     * @param {string} text
+     * @param {string} words
      * @param {string} value The choice's value, "" for the default.
      * @returns {Element}
      */
-    _sitePageValue(key, text, value) {
+    _sitePageValue(key, words, value) {
       return htmlElement(
         document,
         "span",
@@ -1396,7 +1475,7 @@
           className: "sval-site-value",
           dataset: { svalKey: `site-${key}`, value },
         },
-        text
+        words
       );
     },
 
@@ -1453,7 +1532,7 @@
       const protections = this._sitePageSelect(
         "protections",
         [
-          ["", "Default"],
+          ["", text("settings-sites-page-choice-default")],
           ...window.SvalSitesSettings._siteProtectionChoices().filter(
             ([value]) => value !== "on"
           ),
@@ -1467,10 +1546,12 @@
         protections.dataset.default = "";
       }
 
-      const mediaWords = new Map(lazy.MEDIA_CHOICES);
       const media = this._sitePageSelect(
         "media",
-        [["", "Default"], ...lazy.MEDIA_CHOICES],
+        [
+          ["", text("settings-sites-page-choice-default")],
+          ...lazy.MEDIA_CHOICES,
+        ],
         rule.media ?? "",
         value => sp.setMedia(name, value, session)
       );
@@ -1481,8 +1562,10 @@
       }
       const mediaRow = this._sitePageRow(
         "media",
-        this._siteName("media", "Video and audio"),
-        `Default for all sites: ${mediaWords.get(sp.mediaDefault())}`,
+        this._siteName("media", text("settings-sites-page-media")),
+        text("settings-sites-page-media-default", {
+          choice: sp.mediaDefault(),
+        }),
         media
       );
       mediaRow.dataset.fallback = sp.mediaDefault();
@@ -1497,8 +1580,10 @@
         },
         this._sitePageRow(
           "protections",
-          this._siteName("pr-shield", "Protections", { heading: true }),
-          "Protections block trackers and ads, and resist fingerprinting.",
+          this._siteName("pr-shield", text("settings-sites-page-protections"), {
+            heading: true,
+          }),
+          text("settings-sites-page-protections-description"),
           protections
         ),
         mediaRow,
@@ -1523,14 +1608,13 @@
       const off =
         rule.protections === "off" || rule.protections === "fingerprinting";
       let why = "";
-      let sub = "Scripts on this list can read details of your device.";
+      let sub = text("settings-sites-page-exceptions-description");
       if (off) {
         why = "protection-off";
-        sub =
-          "Fingerprinting protection is off for this site, so it may read every value.";
+        sub = text("settings-sites-page-exceptions-protection-off");
       } else if (inPrivateWindow()) {
         why = "private";
-        sub = "Private windows can't keep fingerprinting exceptions.";
+        sub = text("settings-sites-page-exceptions-private");
       } else if (!sp.canWriteFor(site)) {
         why = "unwritable";
         sub = sp.UNWRITABLE_NOTE;
@@ -1544,7 +1628,10 @@
           id: "sval-site-exceptions",
           dataset: { why },
         },
-        this._siteName("pr-fingerprint", "Fingerprinting exceptions"),
+        this._siteName(
+          "pr-fingerprint",
+          text("settings-sites-page-exceptions")
+        ),
         htmlElement(document, "span", { className: "sval-site-row-sub" }, sub)
       );
       return [
@@ -1658,6 +1745,9 @@
       if (!own) {
         control.dataset.default = "";
       }
+      const byDefault = js.defaultEnabled()
+        ? text("settings-sites-page-javascript-default-allowed")
+        : text("settings-sites-page-javascript-default-blocked");
       return htmlElement(
         document,
         "section",
@@ -1668,10 +1758,10 @@
         },
         this._sitePageRow(
           "javascript",
-          this._siteName("javascript", "JavaScript", { heading: true }),
-          scope
-            ? ""
-            : `Default for all sites: ${js.defaultEnabled() ? "allowed" : "blocked"}`,
+          this._siteName("javascript", text("settings-sites-page-javascript"), {
+            heading: true,
+          }),
+          scope ? "" : byDefault,
           control
         )
       );
@@ -1700,10 +1790,16 @@
         },
         this._siteSwitchRow({
           key: "keep-links",
-          label: this._siteName("external-link", "Keep links in this tab", {
-            heading: true,
+          label: this._siteName(
+            "external-link",
+            text("settings-sites-page-keep-links"),
+            {
+              heading: true,
+            }
+          ),
+          sub: text("settings-sites-page-keep-links-description", {
+            site: name,
           }),
-          sub: `Links between ${name} pages can't open a new tab or window.`,
           on: own === undefined ? store.inheritedFor(name) : own === "on",
           inherited: !!scope && own === undefined,
           onChange: on => store.setOn(name, on),
@@ -1734,10 +1830,14 @@
         },
         this._siteSwitchRow({
           key: "identify-as-chrome",
-          label: this._siteName("globe", "Identify as Chrome", {
-            heading: true,
-          }),
-          sub: "Tells this site you're using Chrome. Some sites block other browsers or don't work properly in them. Changing this reloads the site's open tabs.",
+          label: this._siteName(
+            "globe",
+            text("settings-sites-page-identify-as-chrome"),
+            {
+              heading: true,
+            }
+          ),
+          sub: text("settings-sites-page-identify-as-chrome-description"),
           on: store.onFor(name),
           inherited: !!scope && own === undefined,
           onChange: on => {
@@ -1773,8 +1873,8 @@
         },
         this._siteCardHead(
           "permissions",
-          "Permissions",
-          "These apply in every Workspace."
+          text("settings-sites-page-permissions"),
+          text("settings-sites-page-permissions-description")
         ),
         ...parts
       );
@@ -1823,7 +1923,7 @@
               className: "sval-site-perm-none",
               dataset: { svalKey: "site-perm-none" },
             },
-            `No permissions are saved for ${site}.`
+            text("settings-sites-page-permissions-none", { site })
           )
         );
       }
@@ -1889,24 +1989,26 @@
       const key = ["perm", row.address, row.id, row.scheme]
         .filter(Boolean)
         .join(":");
-      let name = row.scheme ? `${label} on ${row.scheme} pages` : label;
-      if (named) {
-        name = `${name} for ${row.address}`;
-      }
+      const name = this._permissionName(label, row, named);
 
       const words = cookie
         ? new Map([
-            [SP.ALLOW, "Allow"],
+            [SP.ALLOW, text("settings-sites-page-cookie-allow")],
             [
               SP.ALLOW_COOKIES_FOR_SESSION,
               lazy.permissionWords().get(SP.ALLOW_COOKIES_FOR_SESSION),
             ],
-            [SP.BLOCK, "Block"],
+            [SP.BLOCK, text("settings-sites-page-cookie-block")],
           ])
         : lazy.permissionWords();
       const byDefault = row.isDefault ? row.state : SP.getDefault(row.id);
       const choices = [
-        ["", `Default (${words.get(byDefault) ?? words.get(SP.UNKNOWN)})`],
+        [
+          "",
+          text("settings-sites-page-permission-default", {
+            state: words.get(byDefault) ?? words.get(SP.UNKNOWN),
+          }),
+        ],
         ...SP.getAvailableStates(row.id)
           .filter(state => state !== SP.UNKNOWN && words.has(state))
           .map(state => [String(state), words.get(state)]),
@@ -1954,9 +2056,9 @@
       }
       let sub = "";
       if (row.isDefault) {
-        sub = "Sval grants this by default";
+        sub = text("settings-sites-page-permission-granted-by-default");
       } else if (cookie) {
-        sub = "An exception to your cookie setting";
+        sub = text("settings-sites-page-permission-cookie-exception");
       }
       if (control.localName === "sval-select") {
         control.setAttribute("aria-label", name);
@@ -1998,7 +2100,12 @@
           dataset: { siteCard: "extensions" },
           attrs: { "aria-labelledby": "sval-site-extensions-label" },
         },
-        this._siteCardHead("extensions", "Extensions", "", "puzzle")
+        this._siteCardHead(
+          "extensions",
+          text("settings-sites-page-extensions"),
+          "",
+          "puzzle"
+        )
       );
       policies.forEach((policy, at) => {
         const row = this._siteSwitchRow({
@@ -2038,16 +2145,19 @@
       const named = this._sitePage.scope;
       const bare = named ? lazy.hostOfName(named) : site;
       const scope = bare === site ? null : bare;
-      const text = lazy.SvalBlocking.myFilters;
-      const lines = lazy.linesForScope(text, scope ?? site);
-      const inherited = scope ? lazy.linesForScope(text, site).length : 0;
+      const filters = lazy.SvalBlocking.myFilters;
+      const lines = lazy.linesForScope(filters, scope ?? site);
+      const inherited = scope ? lazy.linesForScope(filters, site).length : 0;
       const foot = inherited
         ? [
             htmlElement(
               document,
               "p",
               { className: "sval-site-hidden-foot" },
-              `${scope} also follows ${counted(inherited, "rule")} for the whole site.`
+              text("settings-sites-page-hidden-inherited", {
+                host: scope,
+                count: inherited,
+              })
             ),
           ]
         : [];
@@ -2061,9 +2171,9 @@
         },
         this._siteCardHead(
           "hidden",
-          "Removed elements",
+          text("settings-sites-page-hidden"),
           named && named !== bare
-            ? `Removed elements stay removed on every port of ${bare}.`
+            ? text("settings-sites-page-hidden-every-port", { host: bare })
             : "",
           "eraser"
         )
@@ -2071,8 +2181,8 @@
       if (!lines.length) {
         card.append(
           ui._emptyState(
-            "Nothing removed yet",
-            "Parts of this site you remove with Remove from this site appear here."
+            text("settings-sites-page-hidden-empty-title"),
+            text("settings-sites-page-hidden-empty-body")
           ),
           ...foot
         );
@@ -2149,13 +2259,18 @@
           dataset: { siteCard: "markup" },
           attrs: { "aria-labelledby": "sval-site-markup-label" },
         },
-        this._siteCardHead("markup", "Markup Notes", "", "markup")
+        this._siteCardHead(
+          "markup",
+          text("settings-sites-page-markup"),
+          "",
+          "markup"
+        )
       );
       if (!pages.length) {
         card.append(
           ui._emptyState(
-            "No Markup Notes",
-            "Notes you make on this site's pages with Markup appear here."
+            text("settings-sites-page-markup-empty-title"),
+            text("settings-sites-page-markup-empty-body")
           )
         );
         return card;
@@ -2171,9 +2286,13 @@
           {
             size: "small",
             dataset: { svalKey: `markup-open:${page}` },
-            attrs: { "aria-label": `Open ${page}` },
+            attrs: {
+              "aria-label": text("settings-sites-page-markup-open-label", {
+                page,
+              }),
+            },
           },
-          "Open"
+          text("settings-sites-page-markup-open")
         );
         open.addEventListener("click", () =>
           window.browsingContext.topChromeWindow?.openTrustedLinkIn(page, "tab")
@@ -2197,7 +2316,7 @@
                 document,
                 "span",
                 { className: "sval-note sval-sites-hidden-sub" },
-                counted(notes, "note")
+                text("settings-sites-page-markup-notes", { count: notes })
               )
             ),
             open
@@ -2213,7 +2332,7 @@
           className: "sval-site-markup-clear",
           dataset: { svalKey: "markup-clear" },
         },
-        "Clear Markup Notes"
+        text("settings-sites-page-markup-clear")
       );
       all.addEventListener("click", () => this._askDeleteMarkup(site));
       card.append(
@@ -2239,9 +2358,9 @@
         0
       );
       const { answer } = window.SvalBlockingSettings._ask({
-        title: `Clear Markup Notes on ${site}?`,
-        body: `${counted(total, "note")} and their replies will be deleted from every device.`,
-        ok: "Clear",
+        title: text("settings-sites-page-markup-clear-title", { site }),
+        body: text("settings-sites-page-markup-clear-body", { count: total }),
+        ok: text("settings-sites-page-markup-clear-confirm"),
         tone: "danger",
         icon: "trash",
         state: "markup-clear",
@@ -2302,42 +2421,66 @@
           state,
           this._sitePageRow(
             "style",
-            this._siteName("palette", "Colorshift", { heading: true }),
+            this._siteName("palette", text("settings-sites-page-style"), {
+              heading: true,
+            }),
             sub,
             button
           )
         );
       };
       if (own) {
-        return row("own", lazy.describeStyle(own), "Remove", () => {
-          // Before the write, whose observer redraws this card.
-          this._sitePage.removedStyle = { name, values: own };
-          lazy.removeStyles([name]);
-        });
+        return row(
+          "own",
+          lazy.describeStyle(own),
+          text("settings-sites-page-style-remove"),
+          () => {
+            // Before the write, whose observer redraws this card.
+            this._sitePage.removedStyle = { name, values: own };
+            lazy.removeStyles([name]);
+          }
+        );
       }
       if (removed?.name === name) {
-        return row("removed", "Removed", "Undo", () => {
-          this._sitePage.removedStyle = null;
-          lazy.setStyle(name, removed.values);
-        });
+        return row(
+          "removed",
+          text("settings-sites-page-style-removed"),
+          text("settings-sites-page-style-undo"),
+          () => {
+            this._sitePage.removedStyle = null;
+            lazy.setStyle(name, removed.values);
+          }
+        );
       }
       if (applied) {
         return section(
           "inherited",
           this._siteCardHead(
             "style",
-            "Colorshift",
-            `${lazy.describeStyle(applied.values)}. This Colorshift is saved for ${applied.scope === site ? "the whole site" : applied.scope}.`,
+            text("settings-sites-page-style"),
+            applied.scope === site
+              ? text("settings-sites-page-style-inherited-site", {
+                  style: lazy.describeStyle(applied.values),
+                })
+              : text("settings-sites-page-style-inherited-host", {
+                  style: lazy.describeStyle(applied.values),
+                  host: applied.scope,
+                }),
             "palette"
           )
         );
       }
       return section(
         "none",
-        this._siteCardHead("style", "Colorshift", "", "palette"),
+        this._siteCardHead(
+          "style",
+          text("settings-sites-page-style"),
+          "",
+          "palette"
+        ),
         ui._emptyState(
-          "No Colorshift yet",
-          "The colors, theme, and font you choose with Colorshift appear here."
+          text("settings-sites-page-style-empty-title"),
+          text("settings-sites-page-style-empty-body")
         )
       );
     },
@@ -2415,7 +2558,7 @@
         { className: "sval-site-data-head" },
         this._siteCardHead(
           "data",
-          "Site data",
+          text("settings-sites-page-data"),
           total ? sizeOf(total) : "",
           "sc-cookie"
         )
@@ -2430,7 +2573,7 @@
             className: "sval-site-data-everywhere",
             dataset: { svalKey: "site-data-everywhere" },
           },
-          "Clear everywhere"
+          text("settings-sites-page-data-clear-everywhere")
         );
         if (!ready) {
           everywhere.setAttribute("aria-disabled", "true");
@@ -2468,8 +2611,8 @@
               attrs: { "aria-hidden": "true" },
             }),
             this._sitePage.slow
-              ? "Stored data is taking a while to read."
-              : "Still reading stored data. Workspaces and sizes appear here when it's done."
+              ? text("settings-sites-page-data-reading-slow")
+              : text("settings-sites-page-data-reading")
           ),
           ...Array.from({ length: 3 }, () =>
             htmlElement(document, "div", {
@@ -2481,8 +2624,8 @@
       } else if (!rows.length) {
         card.append(
           ui._emptyState(
-            "No cookies or site data",
-            "What this site stores on this device appears here."
+            text("settings-sites-page-data-empty-title"),
+            text("settings-sites-page-data-empty-body")
           )
         );
       } else {
@@ -2518,11 +2661,11 @@
      */
     _siteDataPlace(row) {
       if (row.kind === "shared") {
-        return "the shared cookie jar";
+        return text("settings-sites-page-data-place-shared");
       }
       return row.kind === "isolated"
         ? row.name || UNTITLED
-        : "a removed Workspace";
+        : text("settings-sites-page-data-place-removed");
     },
 
     /**
@@ -2546,7 +2689,7 @@
       let label;
       let sub = "";
       if (row.kind === "shared") {
-        name = "Shared cookie jar";
+        name = text("settings-sites-page-data-shared");
         label = name;
       } else if (row.kind === "isolated") {
         name = row.name || UNTITLED;
@@ -2559,13 +2702,13 @@
             document,
             "span",
             { className: "sval-iso-pill" },
-            "Isolated"
+            text("settings-sites-page-data-isolated")
           )
         );
       } else {
-        name = "Removed Workspace";
+        name = text("settings-sites-page-data-removed");
         label = name;
-        sub = "Its Workspace was deleted";
+        sub = text("settings-sites-page-data-removed-description");
       }
       if (failed) {
         sub = htmlElement(
@@ -2589,7 +2732,9 @@
             dataset: { usage: String(row.usage) },
           },
           // A jar with cookies and no stored data has no size to show.
-          row.usage ? sizeOf(row.usage) : "Cookies only"
+          row.usage
+            ? sizeOf(row.usage)
+            : text("settings-sites-page-data-cookies-only")
         )
       );
       if (!inPrivateWindow()) {
@@ -2601,10 +2746,14 @@
             className: "sval-site-data-clear",
             dataset: { svalKey: clearKey(key) },
             attrs: {
-              "aria-label": `${failed ? "Try clearing again" : "Clear"}: ${name}`,
+              "aria-label": failed
+                ? text("settings-sites-page-data-clear-again-label", { name })
+                : text("settings-sites-page-data-clear-label", { name }),
             },
           },
-          failed ? "Try again" : "Clear"
+          failed
+            ? text("settings-sites-page-data-clear-again")
+            : text("settings-sites-page-data-clear")
         );
         // Focus goes to the row taking this one's place, the one before it,
         // or Clear everywhere.
@@ -2696,17 +2845,35 @@
       // none.
       const places =
         rows.length && rows.length <= 3
-          ? ` from ${listed(rows.map(row => this._siteDataPlace(row)))}`
+          ? listed(rows.map(row => this._siteDataPlace(row)))
           : "";
-      const deleted = total
-        ? `${sizeOf(total)} of cookies and site data`
-        : "the site's cookies and site data";
+      const size = total ? sizeOf(total) : "";
+      let body = text("settings-sites-page-clear-everywhere-body-nothing", {
+        site,
+      });
+      if (size && places) {
+        body = text("settings-sites-page-clear-everywhere-body-size-places", {
+          site,
+          size,
+          places,
+        });
+      } else if (size) {
+        body = text("settings-sites-page-clear-everywhere-body-size", {
+          site,
+          size,
+        });
+      } else if (places) {
+        body = text("settings-sites-page-clear-everywhere-body-places", {
+          site,
+          places,
+        });
+      } else if (rows.length) {
+        body = text("settings-sites-page-clear-everywhere-body", { site });
+      }
       const { answer } = window.SvalBlockingSettings._ask({
-        title: `Clear ${site} everywhere?`,
-        body: rows.length
-          ? `Clearing signs you out of ${site} in every Workspace and deletes ${deleted}${places}.`
-          : `Clearing signs you out of ${site} in every Workspace.`,
-        ok: "Clear and sign out",
+        title: text("settings-sites-page-clear-everywhere-title", { site }),
+        body,
+        ok: text("settings-sites-page-clear-everywhere-confirm"),
         tone: "danger",
         icon: "cookie",
         state: "clear-everywhere",
@@ -2760,7 +2927,7 @@
           dataset: { svalKey: "site-forget" },
         },
         ui._glyph("trash-2"),
-        "Forget…"
+        text("settings-sites-page-forget-button")
       );
       // A Forget still running would drop the next one.
       if (this._siteForgetting) {
@@ -2785,11 +2952,11 @@
             document,
             "h2",
             { className: "sval-site-card-title" },
-            "Forget this site"
+            text("settings-sites-page-forget")
           ),
           none
-            ? "Nothing to forget."
-            : `Clears everything Sval keeps for ${site}, in every Workspace.`,
+            ? text("settings-sites-page-forget-nothing")
+            : text("settings-sites-page-forget-description", { site }),
           button
         )
       );
@@ -2913,7 +3080,9 @@
       // Emptied first, in a task of its own, so the same words are read
       // again after a second Forget.
       ui._say(els.status, "");
-      setTimeout(() => ui._say(els.status, `${site} forgotten`));
+      setTimeout(() =>
+        ui._say(els.status, text("settings-sites-page-forgotten", { site }))
+      );
     },
 
     /** The note above the cards naming each part a Forget left. */
@@ -2928,7 +3097,7 @@
           document,
           "sval-button",
           { size: "small", className: "sval-site-alert-again" },
-          "Try again"
+          text("settings-sites-page-forget-try-again")
         );
         const site = page.site;
         again.addEventListener("click", () =>
@@ -2955,7 +3124,7 @@
                 document,
                 "span",
                 { className: "sval-site-alert-reason" },
-                lazy.FAILED_REASON
+                lazy.failedReason()
               )
             );
           }),

@@ -10,21 +10,30 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { seeThroughMaterial } from "moz-src:///browser/components/sval/SvalColor.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/settings.ftl");
 
 /** Whether this device draws each Workspace's transparency. */
 export const TRANSPARENCY_PREF = "browser.sval.appearance.transparency";
 
-/** The system setting that turns transparency off, as each system names it. */
+/**
+ * The system setting that turns transparency off, as each system names it:
+ * a message in `settings.ftl`.
+ */
 const SYSTEM_REASONS = {
-  macosx: "Your Mac's Reduce transparency setting is on.",
-  win: "The Transparency effects setting in Windows is off.",
-  linux: "Your desktop's high contrast setting is on.",
+  macosx: "settings-transparency-system-macos",
+  win: "settings-transparency-system-windows",
+  linux: "settings-transparency-system-linux",
 };
 
-/** Why a system has no material for a window to show through. */
+/**
+ * Why a system has no material for a window to show through: a message in
+ * `settings.ftl`.
+ */
 const UNSUPPORTED_REASONS = {
-  win: "Transparency needs Windows 11 version 22H2 or later.",
-  linux: "Transparency doesn't work on your Linux desktop.",
+  win: "settings-transparency-unsupported-windows",
+  linux: "settings-transparency-unsupported-linux",
 };
 
 /**
@@ -56,14 +65,14 @@ export function whySolid(win) {
   const { platform } = AppConstants;
   const matches = query => win.matchMedia(query).matches;
   if (matches("(prefers-reduced-transparency: reduce)")) {
-    return { text: SYSTEM_REASONS[platform], inSettings: false };
+    return { text: text(SYSTEM_REASONS[platform]), inSettings: false };
   }
   if (!seeThroughMaterial(platform, matches)) {
-    return { text: UNSUPPORTED_REASONS[platform], inSettings: false };
+    return { text: text(UNSUPPORTED_REASONS[platform]), inSettings: false };
   }
   if (!Services.prefs.getBoolPref(TRANSPARENCY_PREF, true)) {
     return {
-      text: "Transparency is turned off on this device.",
+      text: text("settings-transparency-off"),
       inSettings: true,
     };
   }

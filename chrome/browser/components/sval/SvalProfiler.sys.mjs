@@ -27,6 +27,10 @@
  * save either while one is open ({@link SvalProfiler.holdWhilePrivate}).
  */
 
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
@@ -41,10 +45,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * user noticed, then reached for the menu.
  */
 export const BUFFER_SECONDS = 60;
-
-/** The Help menu item's labels while idle and while recording. */
-export const RECORD_LABEL = "Record Performance";
-export const SAVE_LABEL = "Save Performance Recording";
 
 /**
  * Firefox's Graphics and Media presets together (`presets`,
@@ -335,7 +335,7 @@ export const SvalProfiler = {
 
   /** What a control that starts or saves a recording says right now. */
   get label() {
-    return this.recording ? SAVE_LABEL : RECORD_LABEL;
+    return text(this.recording ? "profiler-save" : "profiler-record");
   },
 
   /**

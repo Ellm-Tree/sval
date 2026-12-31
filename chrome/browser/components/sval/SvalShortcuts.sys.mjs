@@ -53,7 +53,7 @@ import {
   NEW_WORKSPACE_KEY,
   PANEL_TOGGLE_KEY,
   STYLE_KEY,
-  STYLE_NAME,
+  styleName,
   STEP_WORKSPACE_KEYS,
   ZERO_G_KEY,
   clickText,
@@ -402,9 +402,21 @@ export const RENAMED_KEYS = {
   key_search2: { title: "shortcuts-search-web" },
   key_addTabSplitView: { title: "shortcuts-split-tab" },
   key_separateTabSplitView: { title: "shortcuts-separate-split" },
-  [MODE_KEYS.remove]: { title: MODE_NAMES.remove },
-  [MODE_KEYS.snip]: { title: MODE_NAMES.snip },
-  [STYLE_KEY]: { title: STYLE_NAME },
+  [MODE_KEYS.remove]: {
+    get title() {
+      return MODE_NAMES.remove;
+    },
+  },
+  [MODE_KEYS.snip]: {
+    get title() {
+      return MODE_NAMES.snip;
+    },
+  },
+  [STYLE_KEY]: {
+    get title() {
+      return styleName();
+    },
+  },
   [MARKUP_KEY]: { title: "shortcuts-toggle-markup" },
   [COPY_CLEAN_ADDRESS_KEY]: {
     title: "shortcuts-copy-clean-address",

@@ -32,10 +32,16 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
+  const windowText = textFrom("sval/window.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
     BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+    SVAL_SHORTCUTS: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
     arrange: "moz-src:///browser/components/sval/SvalShortcuts.sys.mjs",
     clickModifiers: "moz-src:///browser/components/sval/SvalQuickPeek.sys.mjs",
     clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
@@ -50,13 +56,37 @@
     capsOf: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     markedCaps: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     shortcutCaps: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+    shortcutText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     SWIPE_WORKSPACES_PREF:
       "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
     SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   });
 
   /** What a row shows in a key's place while it has none. */
-  const NOT_KEYS = new Set(["", "None", "Off"]);
+  const NOT_KEYS = new Set([
+    "",
+    text("settings-keyboard-none"),
+    text("settings-keyboard-off"),
+  ]);
+
+  /**
+   * The commands of `SVAL_SHORTCUTS` that either of two keys does, each as
+   * `arrange` spells its keys: in one line, with the words of
+   * `shortcuts-either-key` between them.
+   */
+  let pairs = null;
+  const keyPairs = () =>
+    (pairs ??= new Set(
+      lazy.SVAL_SHORTCUTS.flatMap(group => group.entries)
+        .filter(entry => entry.keys?.length > 1)
+        .map(entry =>
+          entry.keys
+            .map(lazy.shortcutText)
+            .reduce((first, second) =>
+              windowText("shortcuts-either-key", { first, second })
+            )
+        )
+    ));
 
   const SvalKeyboardSettings = {
     _actor: null,
@@ -104,36 +134,36 @@
           headingLevel: 2,
           icon: "switch-tab",
           controlAttrs: {
-            label: "Switching tabs and Workspaces",
-            searchkeywords:
-              "tab preview hover ctrl tab recent swipe workspaces",
+            label: text("settings-tab-switching-label"),
+            searchkeywords: text("settings-tab-switching-keywords"),
           },
           items: [
             {
               id: "tabHoverPreview",
               controlAttrs: {
                 id: "sval-hover-preview",
-                label: "Show a preview when you point at a tab",
-                description:
-                  "The preview also shows when you move to a tab with the keyboard.",
+                label: text("settings-tab-switching-preview-label"),
+                description: text("settings-tab-switching-preview-description"),
               },
             },
             {
               id: "svalCtrlTabRecent",
               controlAttrs: {
                 id: "sval-ctrl-tab-recent",
-                label: `${ctrlTab} switches to recently used tabs`,
-                description: `Keep holding the first key and press Tab again to go further back. When this is off, ${ctrlTab} goes to the next tab in the Workspace.`,
+                label: text("settings-tab-switching-recent-label", {
+                  keys: ctrlTab,
+                }),
+                description: text("settings-tab-switching-recent-description", {
+                  keys: ctrlTab,
+                }),
               },
             },
             {
               id: "svalSwipeWorkspaces",
               controlAttrs: {
                 id: "sval-swipe-workspaces",
-                label:
-                  "Swipe sideways over the Workspace panel to switch Workspaces",
-                description:
-                  "Swipe left or right with two fingers or scroll sideways with your mouse, and each swipe moves the window by one Workspace. To use the mouse's main wheel, hold Shift as you scroll.",
+                label: text("settings-tab-switching-swipe-label"),
+                description: text("settings-tab-switching-swipe-description"),
               },
             },
           ],
@@ -298,12 +328,12 @@
      * @returns {Element}
      */
     table(labelledBy, rows) {
-      const header = text =>
+      const header = words =>
         htmlElement(
           document,
           "th",
           { scope: "col", className: "sval-visually-hidden" },
-          text
+          words
         );
       return htmlElement(
         document,
@@ -320,9 +350,9 @@
             document,
             "tr",
             {},
-            header("Command"),
-            header("Shortcut"),
-            header("Actions")
+            header(text("settings-keyboard-column-command")),
+            header(text("settings-keyboard-column-shortcut")),
+            header(text("settings-keyboard-column-actions"))
           )
         ),
         htmlElement(document, "tbody", {}, ...rows)
@@ -382,7 +412,7 @@
       });
       // The capture takes every key, so Escape or Tab, or Cancel, ends a
       // change (`_onCaptured`).
-      const cancel = button("cancel", "Cancel");
+      const cancel = button("cancel", text("settings-keyboard-cancel"));
       cancel.hidden = true;
       row
         .querySelector(".sval-keys-actions")
@@ -391,11 +421,11 @@
             document,
             "div",
             { className: "sval-keys-buttons" },
-            button("change", "Change"),
+            button("change", text("settings-keyboard-change")),
             input,
             cancel,
-            button("clear", "Clear"),
-            button("reset", "Reset")
+            button("clear", text("settings-keyboard-clear")),
+            button("reset", text("settings-keyboard-reset"))
           )
         );
       return input;
@@ -420,8 +450,12 @@
       }
       row.dataset.id = entry.id;
       this.buttons(row, id, {
-        attrs: { "aria-label": `New shortcut for ${entry.title}` },
-        placeholder: "Press the new key",
+        attrs: {
+          "aria-label": text("settings-keyboard-new-shortcut", {
+            command: entry.title,
+          }),
+        },
+        placeholder: text("settings-keyboard-new-shortcut-placeholder"),
       });
       this._update(row, entry);
       return row;
@@ -439,8 +473,12 @@
     _clickRow(row, entry, id) {
       row.classList.add("sval-keys-quick-peek");
       const input = this.buttons(row, id, {
-        attrs: { "aria-label": `New click for ${entry.title}` },
-        placeholder: "Hold the keys and click here",
+        attrs: {
+          "aria-label": text("settings-keyboard-new-click", {
+            command: entry.title,
+          }),
+        },
+        placeholder: text("settings-keyboard-new-click-placeholder"),
       });
       input.addEventListener("mousedown", event =>
         this._onClickCaptured(event)
@@ -462,7 +500,7 @@
       const shortcut = lazy.quickPeekClickText();
       this._showShortcut(
         row.querySelector(".sval-keys-shortcut"),
-        shortcut || "Off"
+        shortcut || text("settings-keyboard-off")
       );
       row.classList.toggle("sval-keys-unassigned", !shortcut);
       row.querySelector('[data-action="reset"]').hidden =
@@ -560,15 +598,15 @@
       const click = lazy.clickText(modifiers);
       switch (refusal) {
         case "middle":
-          return "Middle-click opens a new tab";
+          return text("settings-keyboard-click-middle");
         case "menu":
-          return `${click} opens the context menu`;
+          return text("settings-keyboard-click-menu", { click });
         case "tab":
-          return `${click} opens a new tab`;
+          return text("settings-keyboard-click-tab", { click });
         case "peek":
-          return `${click} opens a Peek`;
+          return text("settings-keyboard-click-peek", { click });
       }
-      return `${click} can’t open a Quick Peek`;
+      return text("settings-keyboard-click-other", { click });
     },
 
     /**
@@ -659,15 +697,15 @@
      * window is narrow or the text is large.
      *
      * @param {Element} cell
-     * @param {string} text
+     * @param {string} shortcut
      */
-    _showShortcut(cell, text) {
+    _showShortcut(cell, shortcut) {
       // A click's own word, and the word for no key, are no key's name.
-      const click = text.match(/[-+]click$/)?.[0] ?? "";
-      const keys = click ? text.slice(0, -click.length) : text;
+      const click = shortcut.match(/[-+]click$/)?.[0] ?? "";
+      const keys = click ? shortcut.slice(0, -click.length) : shortcut;
       // Two shortcuts spelled in one line are words, as no key is.
-      if (NOT_KEYS.has(text) || / or /.test(keys)) {
-        cell.replaceChildren(text);
+      if (NOT_KEYS.has(shortcut) || keyPairs().has(keys)) {
+        cell.replaceChildren(shortcut);
         return;
       }
       cell.replaceChildren(
@@ -692,7 +730,7 @@
     _update(row, data) {
       this._showShortcut(
         row.querySelector(".sval-keys-shortcut"),
-        data.shortcut || "None"
+        data.shortcut || text("settings-keyboard-none")
       );
       row.classList.toggle("sval-keys-unassigned", !data.shortcut);
       row.querySelector('[data-action="reset"]').hidden = !data.isCustomized;
@@ -792,9 +830,15 @@
       }
       const name = other.querySelector("th").textContent;
       const { ok } = await ui._confirm({
-        title: `Move ${shortcut} to ${row.querySelector("th").textContent}?`,
-        body: `${shortcut} is the shortcut for ${name}, which will have no shortcut.`,
-        ok: "Move shortcut",
+        title: text("settings-keyboard-conflict-title", {
+          shortcut,
+          command: row.querySelector("th").textContent,
+        }),
+        body: text("settings-keyboard-conflict-body", {
+          shortcut,
+          other: name,
+        }),
+        ok: text("settings-keyboard-conflict-ok"),
         state: "shortcut-taken",
       });
       if (!ok) {
@@ -833,7 +877,7 @@
         return;
       }
       if (!data.isValid) {
-        input.value = "Not a shortcut key";
+        input.value = text("settings-keyboard-not-a-key");
         input.select();
         return;
       }
@@ -855,9 +899,9 @@
 
     async _resetAll() {
       const { ok } = await ui._confirm({
-        title: "Reset every shortcut?",
-        body: "Every shortcut you changed goes back to Sval's default.",
-        ok: "Reset all",
+        title: text("settings-keyboard-reset-all-title"),
+        body: text("settings-keyboard-reset-all-body"),
+        ok: text("settings-keyboard-reset-all-ok"),
         tone: "danger",
         state: "reset-shortcuts",
       });

@@ -31,12 +31,15 @@
  */
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
-  CLEAN_ADDRESS_NAME:
+  cleanAddressName:
     "moz-src:///browser/components/sval/SvalSiteControls.sys.mjs",
   COPY_CLEAN_ADDRESS_KEY: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
   copyAddress: "moz-src:///browser/components/sval/SvalTabActions.sys.mjs",
@@ -174,11 +177,14 @@ function buildCopies(win) {
     lazy.copyCleanAddress
   );
   const copy = button(COPY_ADDRESS_BUTTON_ID, "copy", lazy.copyAddress);
-  copy.title = "Copy Address";
+  copy.title = text("launcher-copy-address");
   return htmlElement(
     doc,
     "div",
-    { id: COPIES_ID, attrs: { role: "group", "aria-label": "Copy" } },
+    {
+      id: COPIES_ID,
+      attrs: { role: "group", "aria-label": text("launcher-copies-label") },
+    },
     copy,
     clean
   );
@@ -194,10 +200,13 @@ function refreshCopyTitle(win) {
   const doc = win.document;
   const button = doc.getElementById(COPY_CLEAN_ADDRESS_BUTTON_ID);
   const key = doc.getElementById(lazy.COPY_CLEAN_ADDRESS_KEY);
-  button.title = lazy.CLEAN_ADDRESS_NAME;
+  button.title = lazy.cleanAddressName();
   button.removeAttribute("aria-keyshortcuts");
   if (key?.getAttribute("key") || key?.getAttribute("keycode")) {
-    button.title += ` (${lazy.shortcutText(lazy.keyOf(key))})`;
+    button.title = text("keys-tooltip-with-shortcut", {
+      label: lazy.cleanAddressName(),
+      shortcut: lazy.shortcutText(lazy.keyOf(key)),
+    });
     button.setAttribute(
       "aria-keyshortcuts",
       lazy.ariaShortcut(lazy.keyOf(key))
@@ -450,14 +459,14 @@ function refreshKeyCap(win) {
     cap.setAttribute("aria-hidden", "true");
     box.after(cap);
   }
-  const text = launcherKeyText(doc);
+  const keyText = launcherKeyText(doc);
   const addressCap = doc.getElementById(lazy.URLBAR_KEY_ID);
   if (addressCap) {
-    addressCap.textContent = text;
+    addressCap.textContent = keyText;
   }
-  cap.hidden = !text;
-  cap.textContent = text;
-  if (text) {
+  cap.hidden = !keyText;
+  cap.textContent = keyText;
+  if (keyText) {
     field.setAttribute(
       "aria-keyshortcuts",
       lazy.ariaShortcut(lazy.keyOf(doc.getElementById(lazy.LAUNCHER_KEY)))

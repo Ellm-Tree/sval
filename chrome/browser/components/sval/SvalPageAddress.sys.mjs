@@ -13,6 +13,9 @@
  */
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
 
 const lazy = {};
 // Named exports, read once an address draws its shield.
@@ -35,7 +38,7 @@ const styled = new WeakSet();
  * @returns {{host: string, rest: string}}
  */
 export function addressOf(uri) {
-  const forReading = text => Services.textToSubURI.unEscapeURIForUI(text);
+  const forReading = part => Services.textToSubURI.unEscapeURIForUI(part);
   if (uri.schemeIs("http") || uri.schemeIs("https")) {
     const path = uri.pathQueryRef === "/" ? "" : uri.pathQueryRef;
     return { host: uri.displayHostPort, rest: forReading(path) };
@@ -67,9 +70,9 @@ export class PageAddress {
       {
         type: "button",
         className: "sval-page-shield",
-        title: "Privacy and Security",
+        title: text("page-address-privacy"),
         attrs: {
-          "aria-label": "Privacy and Security",
+          "aria-label": text("page-address-privacy"),
           "aria-haspopup": "dialog",
         },
       },

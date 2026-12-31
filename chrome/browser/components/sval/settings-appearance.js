@@ -19,6 +19,10 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     AUTOHIDE_PREF: "moz-src:///browser/components/sval/SvalFullScreen.sys.mjs",
@@ -121,37 +125,33 @@
   const ADDRESS_PINS = [
     {
       key: "javascript",
-      label: "JavaScript",
-      description:
-        "Turns JavaScript on or off for the site you're on, then reloads the tab.",
+      label: text("settings-address-pin-javascript"),
+      description: text("settings-address-pin-javascript-description"),
     },
     {
       key: "remove",
-      label: "Remove from this site",
-      description:
-        "Removes part of a site every time you visit, as a rule in My filters.",
+      label: text("settings-address-pin-remove"),
+      description: text("settings-address-pin-remove-description"),
     },
     {
       key: "snip",
-      label: "Snip",
-      description: "Removes part of the open page until you reload.",
+      label: text("settings-address-pin-snip"),
+      description: text("settings-address-pin-snip-description"),
     },
     {
       key: "markup",
-      label: "Markup",
-      description:
-        "Add to-dos, comments, and highlights to the page and share them.",
+      label: text("settings-address-pin-markup"),
+      description: text("settings-address-pin-markup-description"),
     },
     {
       key: "colorshift",
-      label: "Colorshift",
-      description: "Changes how the site you're on looks for you.",
+      label: text("settings-address-pin-colorshift"),
+      description: text("settings-address-pin-colorshift-description"),
     },
     {
       key: "clean-address",
-      label: "Copy Clean Address",
-      description:
-        "Copies the page's address without the tracking codes sites add to links.",
+      label: text("settings-address-pin-clean-address"),
+      description: text("settings-address-pin-clean-address-description"),
     },
   ];
 
@@ -257,8 +257,9 @@
                 ...config,
                 controlAttrs: {
                   ...config.controlAttrs,
-                  description:
-                    "Holding the pointer at the edge is also how you reach the toolbar with the mouse while the Workspace panel is hidden.",
+                  description: text(
+                    "settings-panel-reveal-description-toolbar"
+                  ),
                 },
               }
             : config,
@@ -327,10 +328,9 @@
           headingLevel: 2,
           icon: "panel",
           controlAttrs: {
-            label: "Workspace panel",
-            description:
-              "The Workspace panel is where your tabs and groups are kept.",
-            searchkeywords: "panel side left right edge pins rows lines",
+            label: text("settings-panel-label"),
+            description: text("settings-panel-description"),
+            searchkeywords: text("settings-panel-keywords"),
           },
           items: [
             {
@@ -339,11 +339,11 @@
               controlAttrs: {
                 name: "sval-side",
                 look: "segments",
-                label: "Side of the window",
+                label: text("settings-panel-side-label"),
               },
               options: plainOptions([
-                ["left", "Left"],
-                ["right", "Right"],
+                ["left", text("settings-panel-side-left")],
+                ["right", text("settings-panel-side-right")],
               ]),
             },
             {
@@ -355,9 +355,8 @@
               id: "svalPanelReveal",
               controlAttrs: {
                 id: "sval-panel-reveal",
-                label: "Show the hidden Workspace panel at the window's edge",
-                description:
-                  "Hold the pointer at the edge of the window to bring the Workspace panel back.",
+                label: text("settings-panel-reveal-label"),
+                description: text("settings-panel-reveal-description"),
               },
             },
             {
@@ -365,7 +364,7 @@
               control: "sval-select",
               controlAttrs: {
                 id: "sval-pins-lines",
-                label: "Rows of pins to show",
+                label: text("settings-panel-pins-rows"),
               },
               options: plainOptions(
                 ["1", "2", "3", "4", "6", "8"].map(n => [n, n])
@@ -378,10 +377,9 @@
           headingLevel: 2,
           icon: "columns",
           controlAttrs: {
-            label: "Workspace switcher",
-            description:
-              "The switcher sits at the top of the Workspace panel and takes you from one Workspace to another.",
-            searchkeywords: "switcher strip menu names scroll workspaces",
+            label: text("settings-switcher-label"),
+            description: text("settings-switcher-description"),
+            searchkeywords: text("settings-switcher-keywords"),
           },
           items: [
             {
@@ -391,20 +389,20 @@
                 name: "sval-switcher",
                 look: "cards",
                 class: "sval-pick-cards",
-                label: "Show your Workspaces as",
+                label: text("settings-switcher-show-as"),
               },
               options: [
                 cardOption(
                   "menu",
-                  "Menu",
-                  "A button that names the Workspace you're in and opens the list of your Workspaces.",
+                  text("settings-switcher-menu"),
+                  text("settings-switcher-menu-description"),
                   pictureOf.get("menu")
                 ),
                 {
                   ...cardOption(
                     "strip",
-                    "Strip",
-                    "A row of all your Workspaces.",
+                    text("settings-switcher-strip"),
+                    text("settings-switcher-strip-description"),
                     pictureOf.get("strip")
                   ),
                   // The strip's own choices, under the choice of it.
@@ -416,25 +414,25 @@
                         name: "sval-strip-names",
                         look: "cards",
                         class: "sval-pick-cards",
-                        label: "Workspace names in the strip",
+                        label: text("settings-switcher-names-label"),
                       },
                       options: [
                         cardOption(
                           "all",
-                          "Every Workspace",
+                          text("settings-switcher-names-all"),
                           null,
                           pictureOf.get("all")
                         ),
                         cardOption(
                           "current",
-                          "Only the current Workspace",
+                          text("settings-switcher-names-current"),
                           null,
                           pictureOf.get("current")
                         ),
                         cardOption(
                           "none",
-                          "None",
-                          "Point at a Workspace's icon to see the Workspace's name.",
+                          text("settings-switcher-names-none"),
+                          text("settings-switcher-names-none-description"),
                           pictureOf.get("none")
                         ),
                       ],
@@ -446,18 +444,18 @@
                         name: "sval-strip-at",
                         look: "cards",
                         class: "sval-pick-cards",
-                        label: "Where a Workspace's name sits",
+                        label: text("settings-switcher-name-place-label"),
                       },
                       options: [
                         cardOption(
                           "below",
-                          "Under the icon",
+                          text("settings-switcher-name-place-below"),
                           null,
                           pictureOf.get("below")
                         ),
                         cardOption(
                           "beside",
-                          "Next to the icon",
+                          text("settings-switcher-name-place-beside"),
                           null,
                           pictureOf.get("beside")
                         ),
@@ -470,19 +468,18 @@
                         name: "sval-strip-wheel",
                         look: "cards",
                         class: "sval-pick-cards",
-                        label:
-                          "Scrolling over the strip with a mouse or trackpad",
+                        label: text("settings-switcher-wheel-label"),
                       },
                       options: [
                         cardOption(
                           "slide",
-                          "Slides the strip",
+                          text("settings-switcher-wheel-slide"),
                           null,
                           pictureOf.get("slide")
                         ),
                         cardOption(
                           "switch",
-                          "Switches Workspaces",
+                          text("settings-switcher-wheel-switch"),
                           null,
                           pictureOf.get("switch")
                         ),
@@ -499,8 +496,8 @@
           headingLevel: 2,
           icon: "tabs",
           controlAttrs: {
-            label: "Address bar and toolbar",
-            searchkeywords: "address toolbar zero-g floating full screen",
+            label: text("settings-toolbar-label"),
+            searchkeywords: text("settings-toolbar-keywords"),
           },
           items: [
             {
@@ -510,13 +507,13 @@
                 name: "sval-toolbar",
                 look: "cards",
                 class: "sval-pick-cards",
-                label: "Where the address bar and toolbar sit",
+                label: text("settings-toolbar-place-label"),
               },
               options: [
                 cardOption(
                   "above",
-                  "At the top of the window",
-                  "The address bar and the toolbar buttons sit in a row across the top of the window.",
+                  text("settings-toolbar-place-above"),
+                  text("settings-toolbar-place-above-description"),
                   preview(
                     { toolbar: "above" },
                     el("sval-pv-header"),
@@ -525,8 +522,8 @@
                 ),
                 cardOption(
                   "panel",
-                  "In the Workspace panel",
-                  "The address bar and the toolbar buttons sit at the top of the Workspace panel, and the page runs the full height of the window.",
+                  text("settings-toolbar-place-panel"),
+                  text("settings-toolbar-place-panel-description"),
                   preview(
                     { toolbar: "panel" },
                     el("sval-pv-side", el("sval-pv-rows"))
@@ -534,8 +531,8 @@
                 ),
                 cardOption(
                   "zero-g",
-                  "Zero-G",
-                  "The Workspace panel hides, and the address bar and the site controls float in a glass bar over the top of the page.",
+                  text("settings-toolbar-place-zero-g"),
+                  text("settings-toolbar-place-zero-g-description"),
                   preview(
                     { toolbar: "zero-g" },
                     el("sval-pv-corner"),
@@ -548,7 +545,7 @@
               id: "svalFullscreenAutohide",
               controlAttrs: {
                 id: "sval-fullscreen-autohide",
-                label: "Hide the toolbar in full screen",
+                label: text("settings-toolbar-fullscreen-autohide"),
               },
             },
           ],
@@ -561,8 +558,8 @@
           headingLevel: 2,
           icon: "address-bar",
           controlAttrs: {
-            label: "Addresses in the address bar",
-            searchkeywords: "address url domain path full search terms",
+            label: text("settings-address-display-label"),
+            searchkeywords: text("settings-address-display-keywords"),
           },
           // Read once the page draws, when that config is there.
           get items() {
@@ -573,12 +570,12 @@
                 controlAttrs: {
                   name: "sval-urlbar-display",
                   look: "segments",
-                  label: "How much of a page's address to show",
+                  label: text("settings-address-display-how-much"),
                 },
                 options: plainOptions([
-                  ["domain", "Site name"],
-                  ["path", "Site and path"],
-                  ["full", "Full address"],
+                  ["domain", text("settings-address-display-domain")],
+                  ["path", text("settings-address-display-path")],
+                  ["full", text("settings-address-display-full")],
                 ]),
               },
               SvalSettingsPage.partItem(
@@ -591,8 +588,7 @@
                   l10nId: undefined,
                   controlAttrs: {
                     ...item.controlAttrs,
-                    label:
-                      "On a search results page, show your search words in place of the address",
+                    label: text("settings-address-display-search-terms"),
                   },
                 })
               ),
@@ -605,11 +601,9 @@
           headingLevel: 2,
           icon: "pin",
           controlAttrs: {
-            label: "Address bar buttons",
-            description:
-              "Choose the buttons that sit in the address bar on every site. You can also pin a button from the Site settings menu.",
-            searchkeywords:
-              "pin toolbar buttons javascript snip remove markup colorshift clean address",
+            label: text("settings-address-pins-label"),
+            description: text("settings-address-pins-description"),
+            searchkeywords: text("settings-address-pins-keywords"),
           },
           items: ADDRESS_PINS.map(({ key, label, description }) => ({
             id: `svalAddressPin-${key}`,
@@ -902,7 +896,7 @@
         lazy.SvalLog.warn(
           `the panel was not moved: ${lazy.SvalLog.errorName(err)}`
         );
-        said = "Couldn't move the Workspace panel.";
+        said = text("settings-panel-side-failed");
       }
       this._moving = false;
       ui._say(this._sideStatus, said);

@@ -43,6 +43,13 @@ import {
   MAX_MODEL_CHARS,
   MAX_TASK_CHARS,
 } from "moz-src:///browser/components/sval/SvalAgentToolsWorkspace.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+/**
+ * What the user reads, in the UI's language. `text`, from `SvalAgentResult`,
+ * is what an agent reads.
+ */
+const uiText = textFrom("sval/agents.ftl");
 
 const MAX_LABEL_CHARS = 64;
 /** The most characters of a launch directory Sval keeps. */
@@ -197,27 +204,22 @@ export function modelFrom(raw) {
  * when the agent's `sval-mcp` was started. The agent chose none of them.
  *
  * @param {{client?: string, dir?: string, started?: number|null}} facts
- * @param {object} [options]
- * @param {string} [options.when] What the start time is called.
  * @returns {string[]}
  */
-export function launchLines(
-  { client, dir, started } = {},
-  { when = "Started" } = {}
-) {
+export function launchLines({ client, dir, started } = {}) {
   const lines = [];
   if (client) {
-    lines.push(`Client: ${client}`);
+    lines.push(uiText("agents-pair-fact-client", { client }));
   }
   if (dir) {
-    lines.push(`Launched in: ${dir}`);
+    lines.push(uiText("agents-pair-fact-dir", { dir }));
   }
   if (started) {
     const time = new Intl.DateTimeFormat(undefined, {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date(started));
-    lines.push(`${when}: ${time}`);
+    lines.push(uiText("agents-pair-fact-started", { time }));
   }
   return lines;
 }
@@ -806,7 +808,7 @@ export class SvalAgentSession {
         answer: (async () =>
           this.#deps.askToPair(
             label,
-            [`Task: ${task}`, ...launchLines(facts)],
+            [uiText("agents-pair-fact-task", { task }), ...launchLines(facts)],
             isolated,
             Boolean(launch?.id && this.#deps.store.pairedBefore(launch.id))
           ))(),

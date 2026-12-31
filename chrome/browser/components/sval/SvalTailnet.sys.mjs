@@ -41,6 +41,9 @@ import {
   writePrivateFile,
   writePrivateJSON,
 } from "moz-src:///browser/components/sval/SvalPrivateFile.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/settings-sync.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -121,8 +124,11 @@ async function readReplaced(read) {
  */
 const LOGOUT_RUN_MS = 10_000;
 
-/** What Settings calls the pairing every tailnet session connects through. */
-const PAIRING_LABEL = "Agent access through Tailscale";
+/**
+ * The message of what Settings calls the pairing every tailnet session
+ * connects through.
+ */
+const PAIRING_LABEL = "settings-sync-tailnet-pairing-label";
 
 /**
  * The rules turning on starts with (spec §5): agents act on every site, in
@@ -240,11 +246,11 @@ function isListable(site) {
  *   site an agent can open.
  */
 export function siteOfTyped(typed) {
-  const text = String(typed).trim();
-  if (!text) {
+  const site = String(typed).trim();
+  if (!site) {
     return null;
   }
-  const bare = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`;
+  const bare = /^[a-z][a-z0-9+.-]*:\/\//i.test(site) ? site : `http://${site}`;
   try {
     const host = hostOf(bare);
     return host && isListable(host) ? host : null;
@@ -1243,7 +1249,7 @@ export function createTailnet({
       await IOUtils.remove(pidPath, { ignoreAbsent: true });
       const { agentId, secret } = await inStore(store =>
         store.pairUnattended({
-          label: PAIRING_LABEL,
+          label: text(PAIRING_LABEL),
           isolated: rules.isolated,
           policy,
           allowed: configEntries(allowed),

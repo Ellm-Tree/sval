@@ -28,6 +28,11 @@
     "moz-src:///browser/components/sval/SvalSecureDns.sys.mjs"
   );
 
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
+
   const GROUP_ID = "svalSecureDns";
 
   window.SvalSecureDnsSettings = {
@@ -88,28 +93,27 @@
           headingLevel: 2,
           icon: "site-network",
           controlAttrs: {
-            label: "Secure DNS",
-            description:
-              "Choose how Sval looks up the address of every site you visit.",
-            searchkeywords: "dns doh trr dns over https resolver ech",
+            label: text("settings-dns-label"),
+            description: text("settings-dns-description"),
+            searchkeywords: text("settings-dns-keywords"),
           },
           items: [
             {
               id: "svalSecureDnsChoice",
               control: "sval-choice",
-              controlAttrs: { "aria-label": "Secure DNS" },
+              controlAttrs: { "aria-label": text("settings-dns-label") },
               options: CHOICES.map(choice => ({
                 value: choice.value,
                 controlAttrs: {
-                  label: choice.label,
-                  description: choice.description,
+                  label: text(choice.label),
+                  description: text(choice.description),
                 },
               })),
             },
             {
               id: "svalSecureDnsResolver",
               control: "moz-fieldset",
-              controlAttrs: { label: "Resolver" },
+              controlAttrs: { label: text("settings-dns-resolver") },
               items: [
                 {
                   id: "dohStatusBox",
@@ -133,9 +137,8 @@
                   id: "dohExceptionsButton",
                   control: "moz-box-button",
                   controlAttrs: {
-                    label: "Internal names",
-                    description:
-                      "These domains always use your network's DNS, like names on a home or work network.",
+                    label: text("settings-dns-exceptions-label"),
+                    description: text("settings-dns-exceptions-description"),
                   },
                 },
               ],

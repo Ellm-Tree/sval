@@ -7,6 +7,10 @@ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 const { iconURL } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
 );
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/common.ftl");
 
 /**
  * Draws `el` as it connects, in the same task. Its children show through
@@ -318,15 +322,15 @@ export class SvalList extends MozLitElement {
     if (!region) {
       return;
     }
-    const where = `position ${at + 1} of ${this.#rows.length}`;
+    const place = { position: at + 1, count: this.#rows.length };
     region.dataset.position = `${at + 1}`;
     region.dataset.count = `${this.#rows.length}`;
     // A status read twice in a row says the same words only if they change
     // in between, so it empties first.
     region.textContent = "";
     region.textContent = row.label
-      ? `${row.label} moved to ${where}`
-      : `Item moved to ${where}`;
+      ? text("elements-list-moved", { label: row.label, ...place })
+      : text("elements-list-item-moved", place);
   }
 
   /** @param {DragEvent} event */
@@ -486,8 +490,9 @@ export class SvalRow extends MozLitElement {
    * Links rules draw theirs, shows too. A focused grip moves its row by Up
    * and Down alone, in both.
    */
-  static GRIP_TITLE =
-    "Drag to move, or Tab to this grip and press the Up or Down arrow key";
+  static get GRIP_TITLE() {
+    return text("elements-list-grip");
+  }
 
   static properties = {
     level: { type: Number, reflect: true },

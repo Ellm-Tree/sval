@@ -33,6 +33,10 @@
   const { htmlElement } = ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalDom.sys.mjs"
   );
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
   const lazy = {};
   ChromeUtils.defineESModuleGetters(lazy, {
     ENABLED_PREF: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
@@ -51,8 +55,7 @@
     workspaceTitle: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   });
 
-  const ISOLATED_TEXT =
-    "Isolated: sites here can't see sign-ins from other Workspaces";
+  const ISOLATED_TEXT = text("settings-links-rule-isolated");
 
   /** @returns {object} The shared parts every section draws with. */
   const ui = () => window.SvalSettingsUI;
@@ -114,8 +117,8 @@
           describedAs(
             config,
             peekOn()
-              ? "A Peek opens in a small window over the app and isn't part of any Workspace. To keep the page, open the page in a Workspace."
-              : "Links from other apps open as a new tab in the frontmost window."
+              ? text("settings-links-peek-on")
+              : text("settings-links-peek-off")
           ),
       });
       prefSetting("svalPeekWarnReload", lazy.WARN_RELOAD_PREF);
@@ -127,9 +130,9 @@
           return describedAs(
             config,
             setting.value
-              ? "The link opens over the current tab, with the tab's sign-ins. To change the click, go to Settings › Keyboard shortcuts."
-              : `When this switch is off, ${click} works the way it does without Sval.`,
-            `Open a link in a Quick Peek with ${click}`
+              ? text("settings-links-quick-peek-on")
+              : text("settings-links-quick-peek-off", { click }),
+            text("settings-links-quick-peek-label", { click })
           );
         },
       });
@@ -140,25 +143,23 @@
           headingLevel: 2,
           icon: "open-external",
           controlAttrs: {
-            label: "Links from other apps",
-            searchkeywords:
-              "peek external links warn reload isolated archive idle",
+            label: text("settings-links-apps-label"),
+            searchkeywords: text("settings-links-apps-keywords"),
           },
           items: [
             {
               id: "svalPeek",
               controlAttrs: {
                 id: "sval-peek",
-                label: "Open links from other apps in a Peek",
+                label: text("settings-links-peek-label"),
               },
               items: [
                 {
                   id: "svalPeekWarnReload",
                   controlAttrs: {
                     id: "sval-peek-warn-reload",
-                    label: "Warn before a Peek's page reloads",
-                    description:
-                      "A Peek's page has to reload to open in a Workspace with different sign-ins, such as an Isolated Workspace. The page loses what you typed, and you may need to sign in again.",
+                    label: text("settings-links-peek-warn-label"),
+                    description: text("settings-links-peek-warn-description"),
                   },
                 },
               ],
@@ -170,8 +171,8 @@
           headingLevel: 2,
           icon: "link",
           controlAttrs: {
-            label: "Links in pages",
-            searchkeywords: "quick peek pins new tab background focus",
+            label: text("settings-links-pages-label"),
+            searchkeywords: text("settings-links-pages-keywords"),
           },
           items: [
             { id: "svalQuickPeek", controlAttrs: { id: "sval-quick-peek" } },
@@ -179,8 +180,7 @@
               id: "svalPinsQuickPeek",
               controlAttrs: {
                 id: "sval-pins-quick-peek",
-                label:
-                  "Open a pin's links in a Quick Peek when a link leads to another site or opens a new tab",
+                label: text("settings-links-pins-quick-peek"),
               },
             },
             // Firefox's own setting, over `browser.tabs.loadInBackground`,
@@ -189,7 +189,7 @@
               id: "switchToNewTabs",
               controlAttrs: {
                 id: "sval-switch-to-new-tabs",
-                label: "When a link opens in a new tab, switch to the new tab",
+                label: text("settings-links-switch-to-new-tabs"),
               },
             },
           ],
@@ -199,10 +199,9 @@
           subcategory: "linkDocking",
           icon: "links",
           controlAttrs: {
-            label: "Link Docking",
-            description:
-              "A rule sends a site's links from other apps to the Workspace you choose. A matching link opens in a Peek with the Workspace's sign-ins, and the Peek's button moves the page into the Workspace. When Peeks are off or the rule has Skip the Peek on, the link opens as a new tab in the Workspace. Sval uses the first rule that matches.",
-            searchkeywords: "rules routing dock workspace",
+            label: text("settings-links-rules-label"),
+            description: text("settings-links-rules-description"),
+            searchkeywords: text("settings-links-rules-keywords"),
           },
           items: [
             SvalSettingsPage.partItem("svalLinkRules", "svalLinkRulesList"),
@@ -306,8 +305,8 @@
           !rules.length &&
             !view.adding &&
             ui()._emptyState(
-              "No rules yet",
-              "Add a rule to dock a site's links from other apps in a Workspace."
+              text("settings-links-rules-empty-title"),
+              text("settings-links-rules-empty-body")
             ),
           rules.length && this._list(rules, byId),
         ].filter(Boolean)
@@ -398,7 +397,7 @@
     _list(rules, byId) {
       const list = htmlElement(document, "sval-list", {
         className: "sval-links-rules",
-        attrs: { "aria-label": "Rules, in order" },
+        attrs: { "aria-label": text("settings-links-rules-list") },
       });
       const ids = new Set(byId.keys());
       const rows = [];
@@ -458,7 +457,7 @@
 
       const grip = this._iconButton(
         "drag",
-        `Move rule ${n}, ${rule.value}`,
+        text("settings-links-rule-move", { number: n, value: rule.value }),
         this._key("grip", rule),
         {
           className: "sval-links-grip",
@@ -498,8 +497,17 @@
             document,
             "span",
             {},
-            htmlElement(document, "strong", {}, "This rule never applies."),
-            ` Rule ${by + 1}, ${lr.describe(rules[by])}, always matches first.`
+            htmlElement(
+              document,
+              "strong",
+              {},
+              text("settings-links-rule-never-applies")
+            ),
+            " ",
+            text("settings-links-rule-never-applies-why", {
+              number: by + 1,
+              rule: lr.describe(rules[by]),
+            })
           )
         );
         mark.addEventListener("mouseover", () =>
@@ -534,7 +542,7 @@
                   document,
                   "span",
                   { className: "sval-note sval-links-tab" },
-                  "Opens as a tab"
+                  text("settings-links-rule-opens-as-tab")
                 )
               )
             : name
@@ -563,15 +571,17 @@
               document,
               "span",
               { className: "sval-links-none-title" },
-              "No Workspace"
+              text("settings-links-rule-no-workspace")
             ),
             htmlElement(
               document,
               "span",
               { className: "sval-note" },
-              `Its Workspace was deleted. Choose another, or links open ${
-                peekOn ? "in a Peek" : "as a new tab in the frontmost window"
-              }.`
+              text(
+                peekOn
+                  ? "settings-links-rule-no-workspace-peek"
+                  : "settings-links-rule-no-workspace-tab"
+              )
             )
           )
         );
@@ -579,9 +589,9 @@
 
       const edit = this._iconButton(
         "edit",
-        `Edit rule ${n}`,
+        text("settings-links-rule-edit", { number: n }),
         this._key("edit", rule),
-        { slot: "end", title: "Edit rule" }
+        { slot: "end", title: text("settings-links-rule-edit-tooltip") }
       );
       edit.addEventListener("click", () => {
         this._view = {
@@ -602,9 +612,9 @@
       });
       const remove = this._iconButton(
         "close",
-        `Delete rule ${n}`,
+        text("settings-links-rule-delete", { number: n }),
         this._key("remove", rule),
-        { slot: "end", title: "Delete rule" }
+        { slot: "end", title: text("settings-links-rule-delete-tooltip") }
       );
       remove.addEventListener("click", () => {
         const list = lr.rules();
@@ -612,7 +622,10 @@
         this._view = {
           ...this._view,
           editing: null,
-          msg: `Rule ${n}, ${lr.describe(rule)}, deleted.`,
+          msg: text("settings-links-rule-deleted", {
+            number: n,
+            rule: lr.describe(rule),
+          }),
           undo: { rule, at },
         };
         this._write(list, "rule-undo");
@@ -633,7 +646,9 @@
           document,
           "span",
           { className: "sval-links-kind" },
-          rule.kind === lr.SITE ? "Site" : "Address contains"
+          rule.kind === lr.SITE
+            ? text("settings-links-rule-kind-site")
+            : text("settings-links-rule-kind-contains")
         ),
         what,
         where,
@@ -757,31 +772,35 @@
 
       const kind = htmlElement(document, "sval-select", {
         dataset: { svalKey: `${prefix}-kind` },
-        attrs: { "aria-label": "Match by" },
+        attrs: { "aria-label": text("settings-links-rule-kind") },
       });
       kind.options = [
-        [lr.SITE, "Site"],
-        [lr.CONTAINS, "Address contains"],
+        [lr.SITE, text("settings-links-rule-kind-site")],
+        [lr.CONTAINS, text("settings-links-rule-kind-contains")],
       ];
       kind.value = draft.kind;
       const workspace = htmlElement(document, "sval-select", {
         className: "sval-links-workspace-select",
         dataset: { svalKey: `${prefix}-workspace` },
-        attrs: { "aria-label": "Workspace" },
+        attrs: { "aria-label": text("settings-links-form-workspace") },
       });
       workspace.options = [
-        ...(draft.workspace ? [] : [["", "Choose a Workspace", true]]),
+        ...(draft.workspace
+          ? []
+          : [["", text("settings-links-form-choose-workspace"), true]]),
         ...[...byId.values()].map(choice => [
           choice.id,
-          `${lazy.workspaceTitle(choice.name)}${
-            choice.isolated ? " (isolated)" : ""
-          }`,
+          choice.isolated
+            ? text("settings-links-form-workspace-isolated", {
+                workspace: lazy.workspaceTitle(choice.name),
+              })
+            : lazy.workspaceTitle(choice.name),
         ]),
       ];
       workspace.value = draft.workspace;
       const peekOn = Services.prefs.getBoolPref(lazy.ENABLED_PREF, true);
       const tab = htmlElement(document, "sval-switch", {
-        label: "Skip the Peek",
+        label: text("settings-links-rule-skip-peek"),
         checked: draft.tab,
         disabled: !peekOn,
         dataset: { svalKey: `${prefix}-tab` },
@@ -789,31 +808,31 @@
       const ids = new Set(byId.keys());
 
       /**
-       * The rule `text` makes with the selects' choices, and what the row
+       * The rule `entered` makes with the selects' choices, and what the row
        * says of it.
        *
-       * @param {string} text
+       * @param {string} entered
        * @returns {{saving: ?object, error: string, words: string}}
        */
-      const judge = text => {
+      const judge = entered => {
         const site = kind.value === lr.SITE;
-        const typed = text.trim();
+        const typed = entered.trim();
         const value = lr.ruleValue(kind.value, typed);
         if (!typed) {
           return {
             saving: null,
             error: "",
             words: site
-              ? "Type a site, like notion.so, or paste an address."
-              : "Type part of an address, like github.com/acme.",
+              ? text("settings-links-form-hint-site")
+              : text("settings-links-form-hint-contains"),
           };
         }
         if (!value) {
           return {
             saving: null,
             error: site
-              ? "Enter a site like notion.so, or paste an address."
-              : "Use at least 3 characters, with no spaces.",
+              ? text("settings-links-form-invalid-site")
+              : text("settings-links-form-invalid-contains"),
             words: "",
           };
         }
@@ -826,15 +845,20 @@
         if (same >= 0) {
           return {
             saving: null,
-            error: `Rule ${same + 1} is already for ${lr.describe(
-              rules[same]
-            )}.`,
+            error: text("settings-links-form-duplicate", {
+              number: same + 1,
+              rule: lr.describe(rules[same]),
+            }),
             words: "",
           };
         }
         const choice = byId.get(workspace.value);
         if (!choice) {
-          return { saving: null, error: "", words: "Choose a Workspace." };
+          return {
+            saving: null,
+            error: "",
+            words: text("settings-links-form-needs-workspace"),
+          };
         }
         const saving = {
           kind: kind.value,
@@ -843,21 +867,21 @@
           tab: tab.checked,
         };
         const name = lazy.workspaceTitle(choice.name);
-        let opens = `in a Peek signed in as ${name}`;
+        let opens = "peek";
         if (!peekOn) {
-          opens = `as a new tab in ${name}`;
+          opens = "tab";
         } else if (tab.checked) {
-          opens = `as a new tab in ${name}, bypassing the usual Peek window`;
+          opens = "skip";
         }
+        // Whole sentences, each a message of its own.
         const parts = [
-          `When another app opens ${
-            site
-              ? `a link to ${value} or a subdomain of ${value}`
-              : `a link with "${value}" in the address`
-          }, Sval opens the page ${opens}.`,
+          text(
+            `settings-links-form-preview-${site ? "site" : "contains"}-${opens}`,
+            { value, workspace: name }
+          ),
         ];
         if (choice.isolated) {
-          parts.push(`${name} is isolated.`);
+          parts.push(text("settings-links-form-isolated", { workspace: name }));
         }
         const above = rules
           .slice(0, at)
@@ -878,30 +902,34 @@
         });
         if (above >= 0) {
           parts.push(
-            `Rule ${above + 1}, ${lr.describe(
-              rules[above]
-            )}, always matches first, so this rule would never apply. You can still save it, then drag it above rule ${
-              above + 1
-            }.`
+            text("settings-links-form-covered", {
+              number: above + 1,
+              rule: lr.describe(rules[above]),
+            })
           );
         }
         if (below.length) {
           parts.push(
-            `${
-              below.length === 1
-                ? `Rule ${below[0]}`
-                : `Rules ${below.join(" and ")}`
-            } would never apply after this.`
+            text("settings-links-form-covers", {
+              count: below.length,
+              numbers: below
+                .slice(1)
+                .reduce(
+                  (numbers, number) =>
+                    text("settings-links-form-numbers", { numbers, number }),
+                  String(below[0])
+                ),
+            })
           );
         }
         return { saving, error: "", words: parts.join(" ") };
       };
 
-      const keep = text => {
+      const keep = entered => {
         this._view[which] = {
           ...this._view[which],
           kind: kind.value,
-          text,
+          text: entered,
           workspace: workspace.value,
           tab: tab.checked,
         };
@@ -909,18 +937,24 @@
       const row = ui()._addRow({
         id: `sval-${prefix}`,
         key: prefix,
-        label: "Site or part of an address",
-        name: isAdd ? "Add a rule" : `Edit rule ${at + 1}`,
+        label: text("settings-links-form-label"),
+        name: isAdd
+          ? text("settings-links-form-add-name")
+          : text("settings-links-rule-edit", { number: at + 1 }),
         placeholder: "notion.so",
         text: draft.text,
-        inputs: [kind, { label: "Open in", input: workspace }, { input: tab }],
-        read: text => {
-          const { saving, error, words } = judge(text);
+        inputs: [
+          kind,
+          { label: text("settings-links-form-open-in"), input: workspace },
+          { input: tab },
+        ],
+        read: entered => {
+          const { saving, error, words } = judge(entered);
           return { can: !!saving, error, words };
         },
         onInput: keep,
-        onAdd: text => {
-          const { saving } = judge(text);
+        onAdd: entered => {
+          const { saving } = judge(entered);
           if (!saving) {
             return;
           }
@@ -938,8 +972,8 @@
             ...this._view,
             [which]: null,
             msg: isAdd
-              ? `Added rule ${list.length}.`
-              : `Rule ${place + 1} saved.`,
+              ? text("settings-links-form-added", { number: list.length })
+              : text("settings-links-form-saved", { number: place + 1 }),
             undo: null,
           };
           this._write(list, [this._key("edit", saving), "add-rule"]);
@@ -981,8 +1015,9 @@
       describeKind();
       if (!isAdd) {
         // The row saves the rule it edits in its place.
-        row.querySelector(`[data-sval-key="${prefix}-add"]`).textContent =
-          "Save";
+        row.querySelector(`[data-sval-key="${prefix}-add"]`).textContent = text(
+          "settings-links-form-save"
+        );
       }
       return row;
     },

@@ -14,6 +14,9 @@
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -23,10 +26,13 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 export const FLIP_ID = "sval-urlbar-flip";
 
-/** Each side's name, and the glyph of the side it switches to. */
+/**
+ * Each side's button: the message that names it, and the glyph of the side
+ * it switches to.
+ */
 const SIDES = {
-  search: { label: "Show address", icon: "link" },
-  address: { label: "Show search", icon: "search" },
+  search: { label: "search-flip-show-address", icon: "link" },
+  address: { label: "search-flip-show-search", icon: "search" },
 };
 
 /** Half the turn, each way: out to edge-on, then back in. */
@@ -194,7 +200,8 @@ function drawButton(win) {
   if (!side) {
     return;
   }
-  const { label, icon } = SIDES[side];
+  const { icon } = SIDES[side];
+  const label = text(SIDES[side].label);
   button.dataset.side = side;
   button.firstElementChild.dataset.icon = icon;
   button.title = label;

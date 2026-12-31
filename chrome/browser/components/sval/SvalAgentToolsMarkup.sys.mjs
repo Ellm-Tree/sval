@@ -337,8 +337,8 @@ export const getMarkup = {
   inputSchema: input({ tab: TAB }, ["tab"]),
   annotations: READ_ONLY,
   page: PAGE,
-  activity: "Reading Markup Notes",
-  did: "Finished reading Markup Notes",
+  activity: "agents-doing-read-notes",
+  did: "agents-did-read-notes",
   async run(call, { tab }) {
     const { browser } = call;
     const windowGlobal = browser.browsingContext?.currentWindowGlobal;
@@ -418,8 +418,8 @@ export const addNote = {
   ),
   annotations: WRITES_NOTES,
   page: PAGE,
-  activity: "Adding a Markup Note",
-  did: "Added a Markup Note",
+  activity: "agents-doing-add-note",
+  did: "agents-did-add-note",
   check({ quote, ref, note, todo }) {
     if (!!quote === !!ref) {
       throw new ToolError(
@@ -479,8 +479,8 @@ export const replyToNote = {
   ),
   annotations: WRITES_NOTES,
   page: PAGE,
-  activity: "Replying to a Markup Note",
-  did: "Replied to a Markup Note",
+  activity: "agents-doing-reply-note",
+  did: "agents-did-reply-note",
   check({ note, todo, quote, ref }) {
     if (!note?.trim() && !todo && !quote && !ref) {
       throw new ToolError(
@@ -534,8 +534,8 @@ export const removeNote = {
   inputSchema: input({ tab: TAB, note_id: NOTE_ID }, ["tab", "note_id"]),
   annotations: REMOVES_NOTE,
   page: PAGE,
-  activity: "Removing a Markup Note",
-  did: "Removed a Markup Note",
+  activity: "agents-doing-remove-note",
+  did: "agents-did-remove-note",
   async run(call, { tab, note_id: id }) {
     const windowGlobal = pageNow(call);
     const page = await requirePage(call);

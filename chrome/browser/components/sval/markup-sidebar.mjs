@@ -29,6 +29,10 @@ const { AWAY_LABELS } = ChromeUtils.importESModule(
 const { whenOf } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMarkupWhen.sys.mjs"
 );
+const { textFrom } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalText.sys.mjs"
+);
+const text = textFrom("sval/markup.ftl");
 
 const win = window.browsingContext.topChromeWindow;
 
@@ -64,12 +68,12 @@ function excerptOf(note) {
   const selector = record.target?.selector;
   const quote = selector?.find(s => s.type === "TextQuoteSelector")?.exact;
   if (quote) {
-    return `“${quote}”`;
+    return text("markup-quote", { quote });
   }
   if (record.target?.["sval:label"]) {
     return record.target["sval:label"];
   }
-  return selector ? "Part of the page" : "Note on the page";
+  return selector ? text("markup-part-of-page") : text("markup-note-on-page");
 }
 
 /**
@@ -80,7 +84,7 @@ function excerptOf(note) {
  * @returns {Element}
  */
 function awayMark(away) {
-  const label = AWAY_LABELS[away];
+  const label = text(AWAY_LABELS[away]);
   return el("span", {
     class: "away",
     "data-away": away,
@@ -106,14 +110,15 @@ function row(note, away = null) {
   });
   if (note.todo && !note.fromLink) {
     const done = note.todo === "done";
+    const label = text(done ? "markup-reopen" : "markup-mark-done");
     item.append(
       el("sval-button", {
         type: "icon",
         "data-action": "toggle-done",
         icon: iconURL(done ? "markup-done" : "markup-open"),
         "aria-pressed": done,
-        "aria-label": done ? "Reopen" : "Mark done",
-        title: done ? "Reopen" : "Mark done",
+        "aria-label": label,
+        title: label,
       })
     );
   }
@@ -129,7 +134,7 @@ function row(note, away = null) {
             "span",
             { class: "who" },
             note.record?.["sval:shared"]
-              ? `Shared by ${authorName(note)}`
+              ? text("markup-shared-by", { name: authorName(note) })
               : authorName(note)
           ),
       el(
@@ -147,8 +152,8 @@ function row(note, away = null) {
       type: "icon",
       "data-action": "remove",
       icon: iconURL("delete"),
-      "aria-label": "Delete",
-      title: "Delete",
+      "aria-label": text("markup-delete"),
+      title: text("markup-delete"),
     })
   );
   return item;
@@ -188,10 +193,10 @@ async function removeAll() {
   const { ok } = await openSvalDialog(win, {
     icon: "trash",
     tone: "danger",
-    title: "Clear Markup Notes on this page?",
-    body: `${count} ${count === 1 ? "note" : "notes"} and their replies will be deleted from every device.`,
-    primary: "Clear",
-    secondary: "Cancel",
+    title: text("markup-clear-title"),
+    body: text("markup-clear-body", { count }),
+    primary: text("markup-clear-confirm"),
+    secondary: text("markup-clear-cancel"),
   });
   if (ok) {
     page.write("Markup:RemoveAll", {});

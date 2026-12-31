@@ -12,6 +12,9 @@
 
 import { cardYears } from "moz-src:///browser/components/sval/SvalCard.sys.mjs";
 import { openSvalDialogPage } from "moz-src:///browser/components/sval/SvalDialog.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
+const text = textFrom("sval/common.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -457,9 +460,9 @@ export function cardSVG(
     }
     return w.length > 10 ? 14.5 : 16;
   };
-  const titleLine = (y, text) => {
-    const size = titleSize(text);
-    return `<g font-family="Audiowide" font-size="${size}" text-anchor="middle" letter-spacing="${f1(size * 0.03)}"><text x="${cx}" y="${f1(y + size * 0.1)}" fill="#0A1F6E">${text}</text><text x="${cx}" y="${f1(y + size * 0.05)}" fill="#1446C8">${text}</text><text x="${cx}" y="${y}" fill="#EEF6FF">${text}</text></g>`;
+  const titleLine = (y, line) => {
+    const size = titleSize(line);
+    return `<g font-family="Audiowide" font-size="${size}" text-anchor="middle" letter-spacing="${f1(size * 0.03)}"><text x="${cx}" y="${f1(y + size * 0.1)}" fill="#0A1F6E">${line}</text><text x="${cx}" y="${f1(y + size * 0.05)}" fill="#1446C8">${line}</text><text x="${cx}" y="${y}" fill="#EEF6FF">${line}</text></g>`;
   };
 
   const wordmark = innerOf(assets.wordmark);
@@ -530,16 +533,16 @@ export function cardLabel(card, now = new Date()) {
   const ys = cardYears(card, now).filter(y => !y.next);
   const arcYears = ys.filter(y => y.arc).length;
   const name = cardName(card);
-  let years = "day one";
-  if (ys.length) {
-    years = ys.length === 1 ? "1 year" : `${ys.length} years`;
+  const years = ys.length;
+  if (!years) {
+    return text("card-label-day-one", { name });
   }
   if (!arcYears) {
-    return `${name}, ${years}`;
+    return text("card-label-years", { name, years });
   }
-  return arcYears === ys.length
-    ? `${name}, ${years} on Arc`
-    : `${name}, ${years}, ${arcYears} of them on Arc`;
+  return arcYears === years
+    ? text("card-label-years-on-arc", { name, years })
+    : text("card-label-years-some-on-arc", { name, years, arcYears });
 }
 
 const ASSETS = {

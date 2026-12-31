@@ -53,8 +53,8 @@ export const clickElement = {
   annotations: ACTS,
   page: PAGE,
   actsOn: ON_PAGE,
-  activity: "Clicking",
-  did: "Clicked",
+  activity: "agents-doing-click",
+  did: "agents-did-click",
   run: (call, { ref }) =>
     call.input(page => page.click({ ref }), {
       settle: true,
@@ -87,8 +87,8 @@ export const typeText = {
   annotations: ACTS,
   page: PAGE,
   actsOn: ON_PAGE,
-  activity: "Typing",
-  did: "Typed",
+  activity: "agents-doing-type",
+  did: "agents-did-type",
   run: (call, { ref, text, clear = true }) =>
     call.input(page => page.type({ ref, text, clear }), {
       says: done => ({ value: done.value }),
@@ -116,8 +116,8 @@ export const fillForm = {
   annotations: ACTS,
   page: PAGE,
   actsOn: ON_PAGE,
-  activity: "Filling in a form",
-  did: "Filled in a form",
+  activity: "agents-doing-fill-form",
+  did: "agents-did-fill-form",
   async run(call, { tab, fields }) {
     const { browser } = call;
     const page = pageActor(browser);
@@ -175,8 +175,8 @@ export const selectOption = {
   annotations: ACTS,
   page: PAGE,
   actsOn: ON_PAGE,
-  activity: "Choosing an option",
-  did: "Chose an option",
+  activity: "agents-doing-select-option",
+  did: "agents-did-select-option",
   run: (call, { ref, values }) =>
     call.input(page => page.select({ ref, values })),
 };
@@ -199,8 +199,8 @@ export const pressKeys = {
   annotations: ACTS,
   page: PAGE,
   actsOn: ON_PAGE,
-  activity: "Pressing keys",
-  did: "Pressed keys",
+  activity: "agents-doing-press-keys",
+  did: "agents-did-press-keys",
   run: (call, { keys }) =>
     call.input(page => page.press({ keys }), { settle: true }),
 };
@@ -222,8 +222,8 @@ export const scrollPage = {
   annotations: MOVES,
   page: READ,
   actsOn: ON_PAGE,
-  activity: "Scrolling",
-  did: "Scrolled",
+  activity: "agents-doing-scroll",
+  did: "agents-did-scroll",
   check({ ref, direction, amount }) {
     if ((ref === undefined) === (direction === undefined)) {
       throw new ToolError(
@@ -258,8 +258,8 @@ export const answerDialog = {
   annotations: ACTS,
   page: ASKING,
   actsOn: ON_PAGE,
-  activity: "Answering the page",
-  did: "Answered a dialog",
+  activity: "agents-doing-answer-dialog",
+  did: "agents-did-answer-dialog",
   async run(call, { tab, accept, text }) {
     // A refused agent can still close the tab, and the user can answer the
     // dialog in the agent's window.
@@ -340,8 +340,8 @@ export const uploadFile = {
   annotations: ACTS,
   page: PAGE,
   actsOn: ON_PAGE,
-  activity: "Uploading a file",
-  did: "Uploaded a file",
+  activity: "agents-doing-upload",
+  did: "agents-did-upload",
   async run(call, { tab, ref, paths }) {
     const { browser } = call;
     const checked = await checkedFiles(paths, call.maxUploadBytes);

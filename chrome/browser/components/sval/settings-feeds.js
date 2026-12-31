@@ -18,6 +18,11 @@
     "moz-src:///browser/components/sval/SvalFeeds.sys.mjs"
   );
 
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
+
   const GROUP_ID = "svalFeeds";
 
   window.SvalFeedsSettings = {
@@ -38,14 +43,14 @@
           headingLevel: 2,
           icon: "satellite-feed",
           controlAttrs: {
-            label: "Satellite Feeds",
-            searchkeywords: "satellite feeds rss atom read hide posts",
+            label: text("settings-feeds-label"),
+            searchkeywords: text("settings-feeds-keywords"),
           },
           items: [
             {
               id: "svalFeedsHideRead",
               controlAttrs: {
-                label: "Hide RSS posts after you read them",
+                label: text("settings-feeds-hide-read"),
               },
             },
           ],

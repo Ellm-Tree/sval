@@ -60,32 +60,27 @@ export const SETTINGS_URL = "about:preferences#privacy-secureDns";
 /**
  * The choices, in the order they are offered. `mode` is the
  * `nsIDNSService` resolver mode each writes: Firefox's Default, Increased
- * and Max Protection levels.
+ * and Max Protection levels. `label` and `description` are messages in
+ * `settings.ftl`.
  */
 export const CHOICES = Object.freeze([
   Object.freeze({
     value: "network",
     mode: Ci.nsIDNSService.MODE_NATIVEONLY,
-    label: "Your network's DNS",
-    short: "Network",
-    description:
-      "Works with internal names, VPNs and router filters. Your network can see the sites you look up.",
+    label: "settings-dns-network",
+    description: "settings-dns-network-description",
   }),
   Object.freeze({
     value: "fallback",
     mode: Ci.nsIDNSService.MODE_TRRFIRST,
-    label: "Encrypted, with fallback",
-    short: "Encrypted",
-    description:
-      "Looks sites up through the resolver below, and through your network's DNS when that fails.",
+    label: "settings-dns-fallback",
+    description: "settings-dns-fallback-description",
   }),
   Object.freeze({
     value: "strict",
     mode: Ci.nsIDNSService.MODE_TRRONLY,
-    label: "Encrypted only",
-    short: "Encrypted only",
-    description:
-      "Looks sites up only through the resolver below. If it can't be reached, sites don't load.",
+    label: "settings-dns-strict",
+    description: "settings-dns-strict-description",
   }),
 ]);
 

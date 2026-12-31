@@ -9,7 +9,8 @@ sources: each list's address from branding/sval/pref/app-sval-prefs.js
 (`browser.sval.adblock.list.<id>.url`), each list's name and category
 from SvalBlockingLists.sys.mjs's `CURATED` and `REGIONAL`, and the
 categories and Balanced's and Strict's lists from SvalBlocking.sys.mjs's
-`CATEGORIES`, `BALANCED` and `STRICT`. A Custom set synced from the
+`CATEGORIES`, `BALANCED` and `STRICT`, with each category's English name
+from the message `CATEGORIES` names in settings.ftl. A Custom set synced from the
 desktop names its lists by these ids, and the phone's Custom Lists page
 shows them as the desktop's Settings does. Re-run after any change to
 these sources:
@@ -28,6 +29,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 PREFS = REPO / "branding/sval/pref/app-sval-prefs.js"
 BLOCKING = REPO / "chrome/browser/components/sval/SvalBlocking.sys.mjs"
 LISTS = REPO / "chrome/browser/components/sval/SvalBlockingLists.sys.mjs"
+MESSAGES = REPO / "chrome/browser/components/sval/locales/en-US/settings.ftl"
 OUTPUT = REPO / "mobile/ios/Sval/BlockingCatalog.swift"
 
 ADDRESS = re.compile(
@@ -69,10 +71,14 @@ def catalog():
 
 
 def categories(source):
-    found = re.findall(r'\{ id: "([a-z]+)", label: "([^"]+)" \}', source)
+    found = re.findall(r'\{\s*id: "([a-z]+)",\s*label: "([^"]+)",?\s*\}', source)
     if not found:
         sys.exit("generate-ios-blocking-lists: no CATEGORIES in SvalBlocking.sys.mjs")
-    return found
+    words = dict(re.findall(r"^([a-z-]+) = (.+)$", MESSAGES.read_text(), re.M))
+    missing = [label for _, label in found if label not in words]
+    if missing:
+        sys.exit(f"generate-ios-blocking-lists: no message {missing[0]} in settings.ftl")
+    return [(id, words[label]) for id, label in found]
 
 
 def swift_string(text):

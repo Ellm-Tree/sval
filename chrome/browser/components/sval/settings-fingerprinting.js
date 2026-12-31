@@ -16,6 +16,10 @@
 "use strict";
 
 {
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const text = textFrom("sval/settings.ftl");
   const lazy = {};
   // `SvalFingerprinting.sys.mjs` exports functions rather than one object of that
   // name, so it is imported as a namespace.
@@ -122,7 +126,7 @@
         describedAs(
           config,
           fp.isChanged(setting)
-            ? `This switch differs from Sval's default. ${setting.note}`
+            ? text("settings-fingerprinting-changed", { note: setting.note })
             : setting.note
         );
     }
@@ -174,10 +178,14 @@
   }
 
   /**
-   * @param {object[]} items
-   * @returns {string} Their labels, joined with "and".
+   * @param {object[]} items One or two strict settings.
+   * @returns {object} Their labels, as the arguments of a message that
+   *   names them.
    */
-  const namesOf = items => items.map(i => i.label).join(" and ");
+  const namesOf = ([first, second]) =>
+    second
+      ? { first: first.label, second: second.label }
+      : { name: first.label };
 
   /**
    * @param {object} state `SvalFingerprinting.strictState()`.
@@ -186,23 +194,28 @@
   function strictText(state) {
     const { on, total, onItems, offItems } = state;
     if (!on) {
-      return `Turns on all ${total} strict settings, which protect you more and can break more sites.`;
+      return text("settings-fingerprinting-strict-none", { total });
     }
     if (on === total) {
-      return `All ${total} strict settings are on, and some sites can break.`;
+      return text("settings-fingerprinting-strict-all", { total });
     }
-    const words = [`${on} of ${total} strict settings are on.`];
     if (offItems.length <= 2) {
-      words.push(
-        `${namesOf(offItems)} ${offItems.length === 1 ? "is" : "are"} off.`
-      );
-    } else if (onItems.length <= 2) {
-      words.push(
-        `Only ${namesOf(onItems)} ${onItems.length === 1 ? "is" : "are"} on.`
+      return text(
+        offItems.length === 1
+          ? "settings-fingerprinting-strict-some-off-one"
+          : "settings-fingerprinting-strict-some-off-two",
+        { on, total, ...namesOf(offItems) }
       );
     }
-    words.push("Turn the switch on to use every strict setting.");
-    return words.join(" ");
+    if (onItems.length <= 2) {
+      return text(
+        onItems.length === 1
+          ? "settings-fingerprinting-strict-some-on-one"
+          : "settings-fingerprinting-strict-some-on-two",
+        { on, total, ...namesOf(onItems) }
+      );
+    }
+    return text("settings-fingerprinting-strict-some", { on, total });
   }
 
   /** The section's status line, once the page has drawn it. */
@@ -234,7 +247,7 @@
     );
     if (advanced) {
       advanced.note = fp.ITEMS.some(fp.isChanged)
-        ? "Some settings differ from Sval's defaults"
+        ? text("settings-fingerprinting-advanced-changed")
         : "";
     }
   }
@@ -297,7 +310,7 @@
         id: "svalFpRestore",
         disabled: () => fp.atDefaults(),
         onUserClick: () => {
-          view.msg = "Restored Sval's defaults.";
+          view.msg = text("settings-fingerprinting-restored");
           view.undo = fp.snapshot();
           fpWrite(() => fp.restoreDefaults());
           drawMessage();
@@ -310,10 +323,9 @@
           headingLevel: 2,
           icon: "fingerprinting",
           controlAttrs: {
-            label: "Fingerprinting",
-            description:
-              "Fingerprinting is how a site recognizes your device without cookies, from details such as screen size, fonts, and graphics. Sval's protection makes your device look like other people's, and rarely breaks a site.",
-            searchkeywords: "fingerprinting rfp canvas webgl strict",
+            label: text("settings-fingerprinting-label"),
+            description: text("settings-fingerprinting-description"),
+            searchkeywords: text("settings-fingerprinting-keywords"),
           },
           items: [
             {
@@ -321,19 +333,19 @@
               control: "sval-select",
               controlAttrs: {
                 id: "sval-fp-windows",
-                label: "Fingerprinting protection",
+                label: text("settings-fingerprinting-windows-label"),
               },
               options: [
-                ["all", "In every window"],
-                ["private", "Only in private windows"],
-                ["off", "Off"],
+                ["all", text("settings-fingerprinting-windows-all")],
+                ["private", text("settings-fingerprinting-windows-private")],
+                ["off", text("settings-fingerprinting-windows-off")],
               ].map(([value, label]) => ({ value, controlAttrs: { label } })),
             },
             {
               id: "svalFpStrict",
               controlAttrs: {
                 id: "sval-fp-strict",
-                label: "Strict fingerprinting protection",
+                label: text("settings-fingerprinting-strict-label"),
               },
             },
             {
@@ -341,7 +353,7 @@
               control: "sval-button",
               controlAttrs: {
                 id: "sval-fp-restore",
-                label: "Restore Sval's defaults",
+                label: text("settings-fingerprinting-restore"),
               },
             },
             SvalSettingsPage.partItem("svalFpMessage", "svalFpMessage"),
@@ -370,9 +382,8 @@
           icon: "trackers",
           subcategory: "tracking",
           controlAttrs: {
-            label: "Tracking",
-            searchkeywords:
-              "gpc global privacy control do not track dnt tracking query parameters redirect referrer",
+            label: text("settings-tracking-label"),
+            searchkeywords: text("settings-tracking-keywords"),
           },
           items: [
             ...signals.shown

@@ -18,6 +18,9 @@
  * `prefers-contrast: more` the targets rise.
  *
  * Pure: no Gecko service is reached, so the maths runs in any JS engine.
+ * The file imports nothing, because the iPhone app evaluates it as a script.
+ * A colour's name alone reads Sval's text, through {@link nameText}, when a
+ * caller in Gecko asks for one.
  */
 
 const DEG = Math.PI / 180;
@@ -36,22 +39,61 @@ export const PRESETS = Object.freeze([
   "black",
 ]);
 
+/** The message that names each preset where the name stands alone. */
+const PRESET_NAMES = Object.freeze({
+  red: "color-name-red",
+  orange: "color-name-orange",
+  yellow: "color-name-yellow",
+  green: "color-name-green",
+  cyan: "color-name-cyan",
+  blue: "color-name-blue",
+  purple: "color-name-purple",
+  pink: "color-name-pink",
+  gray: "color-name-gray",
+  black: "color-name-black",
+});
+
+/** The message that names each preset inside a sentence. */
+const PRESET_NAMES_IN_SENTENCE = Object.freeze({
+  red: "color-in-sentence-red",
+  orange: "color-in-sentence-orange",
+  yellow: "color-in-sentence-yellow",
+  green: "color-in-sentence-green",
+  cyan: "color-in-sentence-cyan",
+  blue: "color-in-sentence-blue",
+  purple: "color-in-sentence-purple",
+  pink: "color-in-sentence-pink",
+  gray: "color-in-sentence-gray",
+  black: "color-in-sentence-black",
+});
+
+/**
+ * @param {string} id A message of `sval/common.ftl`.
+ * @returns {string} The message, in Sval's language. `SvalText` is read
+ *   here, when a name is asked for, so that the file imports nothing.
+ */
+function nameText(id) {
+  const { textFrom } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  return textFrom("sval/common.ftl")(id);
+}
+
 /**
  * How each preset is named to a person, because spec §10.5 forbids an action
- * reachable by sight alone.
+ * reachable by sight alone. Each name is read when it is asked for.
  */
-export const PRESET_LABELS = Object.freeze({
-  red: "Red",
-  orange: "Orange",
-  yellow: "Yellow",
-  green: "Green",
-  cyan: "Cyan",
-  blue: "Blue",
-  purple: "Purple",
-  pink: "Pink",
-  gray: "Gray",
-  black: "Black",
-});
+export const PRESET_LABELS = Object.freeze(
+  Object.defineProperties(
+    {},
+    Object.fromEntries(
+      Object.entries(PRESET_NAMES).map(([name, id]) => [
+        name,
+        { enumerable: true, get: () => nameText(id) },
+      ])
+    )
+  )
+);
 
 /** The most chroma the pickers offer. */
 export const CHROMA_MAX = 0.25;
@@ -596,7 +638,22 @@ export function hasOwnLightness(color) {
  * @returns {string}
  */
 export function colorName(color) {
-  return isPreset(color) ? PRESET_LABELS[color] : "Custom color";
+  return isPreset(color) ? PRESET_LABELS[color] : nameText("color-name-custom");
+}
+
+/**
+ * {@link colorName} as it reads inside a sentence, such as a row's
+ * description.
+ *
+ * @param {string|object} color A filtered colour.
+ * @returns {string}
+ */
+export function colorNameInSentence(color) {
+  return nameText(
+    isPreset(color)
+      ? PRESET_NAMES_IN_SENTENCE[color]
+      : "color-in-sentence-custom"
+  );
 }
 
 /**
@@ -2788,6 +2845,7 @@ export const SvalColor = Object.freeze({
   clampL,
   colorKey,
   colorName,
+  colorNameInSentence,
   colorOf,
   contrast,
   css,
