@@ -3,6 +3,9 @@ title: Check a site's connection and certificate
 description: See whether a site's connection is secure, who its certificate says runs it, and when it expires.
 ---
 
+import Until from "../../../../../components/docs/Until.astro";
+import Since from "../../../../../components/docs/Since.astro";
+
 You can check a site's connection and certificate from the Privacy and
 Security button in the address bar. The button warns you when a connection
 isn't secure.
@@ -42,7 +45,7 @@ valid, and the encryption the connection uses.
   the site**, and the site stays open until you close all private windows.
 - When antivirus or your work computer checks the site's connection, the
   connection line reads **Your security software or IT team can see this
-  site**. **Issued by** then says the issuer is installed on this computer.
+  site**. **Issued by** then says the issuer is installed on <Until v="0.1.0-rc.18">this computer</Until><Since v="0.1.0-rc.18">this device</Since>.
 - For a site with an EU qualified certificate, **Verified as** names the
   owner the EU verified.
 

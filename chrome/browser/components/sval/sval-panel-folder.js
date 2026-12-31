@@ -134,9 +134,7 @@ Object.assign(SvalPanel, {
           reached: false,
           keyStoreRefused:
             err instanceof this._modules.SvalSecretStore.UnreadableError,
-          message: this._text("panel-folder-key-not-saved", {
-            platform: this._modules.AppConstants.platform,
-          }),
+          message: this._text("panel-folder-key-not-saved"),
         };
       }
       this.syncState.setKeyState(
@@ -580,9 +578,7 @@ Object.assign(SvalPanel, {
       icon: "key",
       tone: "danger",
       title: this._text("panel-start-over-title"),
-      body: this._text("panel-start-over-body", {
-        platform: this._modules.AppConstants.platform,
-      }),
+      body: this._text("panel-start-over-body"),
       primary: this._text("panel-start-over-confirm"),
     });
     return answer.ok;

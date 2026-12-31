@@ -182,7 +182,7 @@ site-connection-line-https-only-error = Connection not secure
 site-connection-line-dangerous = Dangerous site
 site-connection-line-net-error = Not connected
 site-connection-line-local = No connection to show
-site-connection-note-custom-root = Antivirus and work computers often check websites this way.
+site-connection-note-custom-root = Antivirus software and workplaces often check websites this way.
 site-connection-note-blocked-parts = This page tried to load some parts in a way others could tamper with, so { -brand-short-name } blocked those parts. If something on the page doesn't work, that's probably why.
 
 ## The warning a wrong connection shows first in the protection panel: a
@@ -240,7 +240,7 @@ site-cert-issued-by = Issued by
 # The certificate was issued by the site named in it.
 site-cert-issuer-self-signed = { $name } (self-signed)
 # The issuer is trusted because someone installed its certificate here.
-site-cert-issuer-installed = { $issuer } (installed on this computer)
+site-cert-issuer-installed = { $issuer } (installed on this device)
 # The dates the certificate is good for.
 site-cert-valid = Valid
 site-cert-encryption = Encryption

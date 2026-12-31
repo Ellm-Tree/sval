@@ -3,6 +3,9 @@ title: Privacy and protection
 description: What each setting in Settings › Privacy and protection does, from ad and tracker blocking to Secure DNS.
 ---
 
+import Until from "../../../../components/docs/Until.astro";
+import Since from "../../../../components/docs/Since.astro";
+
 Settings › Privacy and protection holds the settings that apply to every
 site. You make choices for a single site with the controls in the address
 bar. Settings › Sites lists those choices.
@@ -223,8 +226,8 @@ from Mozilla. When this is off, Sval doesn't download the list.
 
 - Under Bookmarklets, **Run bookmarklets from Favorites** is on by default.
 - **Certificates.** A certificate proves that a secure connection reaches
-  the real website. **Trust the root certificates installed on this
-  computer** lets Sval trust the certificates that security software and
+  the real website. <Until v="0.1.0-rc.18">**Trust the root certificates installed on this computer**</Until><Since v="0.1.0-rc.18">**Trust the root certificates installed on this device**</Since>
+  lets Sval trust the certificates that security software and
   work computers install. **Manage certificates** and **Manage security
   devices** open the certificates Sval knows and the devices that hold
   certificates.

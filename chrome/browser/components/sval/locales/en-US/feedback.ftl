@@ -116,7 +116,7 @@ feedback-part-log-description = Recent warnings and errors written by { -brand-s
 feedback-part-state = { -brand-short-name }'s state
 feedback-part-state-description = Whether sync and Crosslink Sync are working, your protection settings, your last update, and how long { -brand-short-name } has been running. Counts of your devices, windows, Workspaces, groups, Splits, tabs, pins, Favorites, and paired agents. No names, titles, or addresses.
 feedback-part-system = Memory, disk, and desktop
-feedback-part-system-description = Your computer's rounded memory and free disk space, and the number and memory use of { -brand-short-name }'s processes. On Linux, your desktop environment, Wayland or X11, and { -brand-short-name }'s package.
+feedback-part-system-description = This device's rounded memory and free disk space, and the number and memory use of { -brand-short-name }'s processes. On Linux, your desktop environment, Wayland or X11, and { -brand-short-name }'s package.
 feedback-part-prefs = Browser settings you've changed
 # "(changed)" is shown as it is, in English.
 feedback-part-prefs-description = The name and value of each setting that's no longer at its default, like browser.startup.page = 3. A setting that holds text, such as your home page, shows only as "(changed)".

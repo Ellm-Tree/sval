@@ -564,9 +564,7 @@
             line: {
               status: "success",
               reason: "set-up",
-              text: text("settings-sync-set-up-again-done", {
-                platform: lazy.AppConstants.platform,
-              }),
+              text: text("settings-sync-set-up-again-done"),
               action: {
                 label: text("settings-sync-set-up-again-add-device"),
                 command: "offerCode",

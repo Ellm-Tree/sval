@@ -4255,14 +4255,12 @@ function clockHarmText(names) {
  * than this build reads (spec §5.5), and what fixes it.
  *
  * @param {Array<string|null>} names As `syncIndicator`'s `newerSchema`.
- * @param {string} platform `AppConstants.platform`.
  * @returns {string}
  */
-function newerSchemaDetail(names, platform) {
+function newerSchemaDetail(names) {
   if (names.length === 1 && names[0]) {
     return text("panel-sync-newer-device-detail", {
       device: names[0],
-      platform,
     });
   }
   if (names.length > 1 && names.every(Boolean)) {
@@ -4270,10 +4268,9 @@ function newerSchemaDetail(names, platform) {
       devices: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
         type: "conjunction",
       }).format(names),
-      platform,
     });
   }
-  return text("panel-sync-newer-unnamed-detail", { platform });
+  return text("panel-sync-newer-unnamed-detail");
 }
 
 /**
@@ -4354,7 +4351,8 @@ const HELPER_CAUSES = new Set(["helper-failed", "busy"]);
  *   `SvalIdentity`'s lazy getters cannot load there.
  * @param {boolean} [state.keySealed] The key store refused the last sync
  *   key saved, as `SvalSyncState.keySealed`.
- * @param {string} state.platform `AppConstants.platform`.
+ * @param {string} state.platform `AppConstants.platform`, which
+ *   {@link syncPage} names the key store by.
  * @param {boolean} state.unpairedDevice And not dismissed.
  * @param {string|null} [state.folderName] The sync folder's name, as
  *   {@link friendlyFolderName} gives it.
@@ -4415,7 +4413,6 @@ function decideIndicator(input) {
     lastSynced,
     keyState,
     keySealed = false,
-    platform,
     unpairedDevice,
     folderName = null,
     newerSchema = [],
@@ -4507,7 +4504,7 @@ function decideIndicator(input) {
       "unpaired-device",
       "warning",
       text("panel-sync-unpaired-title-unnamed"),
-      text("panel-sync-unpaired-detail", { platform })
+      text("panel-sync-unpaired-detail")
     );
   }
   if (newerSchema.length || newerSchemaOwn) {
@@ -4516,10 +4513,10 @@ function decideIndicator(input) {
       "warning",
       newerSchema.length
         ? text("panel-sync-newer-title")
-        : text("panel-sync-newer-own-title", { platform }),
+        : text("panel-sync-newer-own-title"),
       newerSchema.length
-        ? newerSchemaDetail(newerSchema, platform)
-        : text("panel-sync-newer-own-detail", { platform })
+        ? newerSchemaDetail(newerSchema)
+        : text("panel-sync-newer-own-detail")
     );
   }
   if (hasReading && harmedByClock.length) {
@@ -4693,7 +4690,7 @@ function pageFor(input) {
       ...page,
       state: "no-folder",
       title: text("panel-sync-off-title"),
-      detail: text("panel-sync-no-folder-detail", { platform }),
+      detail: text("panel-sync-no-folder-detail"),
       choices: true,
     };
   }
@@ -4706,14 +4703,13 @@ function pageFor(input) {
     via = "smb";
   }
   const name = friendlyFolderName(sharedRoot);
-  let stopBody = text("panel-sync-stop-body", { platform });
+  let stopBody = text("panel-sync-stop-body");
   if (cloud) {
     stopBody = text("panel-sync-stop-body-cloud", {
-      platform,
       service: cloud.name,
     });
   } else if (via === "smb") {
-    stopBody = text("panel-sync-stop-body-smb", { platform });
+    stopBody = text("panel-sync-stop-body-smb");
   }
   const keyPresent = state.keyState === "present";
   Object.assign(page, {
@@ -4769,8 +4765,8 @@ function pageFor(input) {
         title: shown.title,
         detail:
           shown.state === "offline"
-            ? sinceSync(text("panel-sync-offline-detail", { platform, name }))
-            : text("panel-sync-offline-never-detail", { platform, name }),
+            ? sinceSync(text("panel-sync-offline-detail", { name }))
+            : text("panel-sync-offline-never-detail", { name }),
         reveal: false,
         primary: act("panel-sync-try-again", "syncNow"),
       });
@@ -4779,7 +4775,7 @@ function pageFor(input) {
       Object.assign(page, {
         tone: "waiting",
         title: shown.title,
-        detail: sinceSync(text("panel-sync-helper-detail", { platform })),
+        detail: sinceSync(text("panel-sync-helper-detail")),
         reveal: false,
         primary: act("panel-sync-try-again", "syncNow"),
       });
@@ -4823,7 +4819,6 @@ function pageFor(input) {
                 service: cloud.name,
               }),
               detail: text("panel-sync-sign-in-cloud-detail", {
-                platform,
                 service: cloud.name,
               }),
               primary: {
@@ -4852,8 +4847,8 @@ function pageFor(input) {
     case "key-gone":
       Object.assign(page, {
         tone: "problem",
-        title: text("panel-sync-key-gone-title", { platform }),
-        detail: text("panel-sync-key-gone-detail", { platform, name }),
+        title: text("panel-sync-key-gone-title"),
+        detail: text("panel-sync-key-gone-detail", { name }),
         change: false,
         primary: enterCode,
         secondary: [restore, act("panel-sync-start-over", "startOver")],
@@ -4862,7 +4857,7 @@ function pageFor(input) {
     case "key-sealed":
       Object.assign(page, {
         tone: "problem",
-        title: text("panel-sync-key-sealed-title", { platform }),
+        title: text("panel-sync-key-sealed-title"),
         detail: text("panel-sync-key-sealed-detail", { platform }),
         change: false,
       });
@@ -4880,7 +4875,7 @@ function pageFor(input) {
       Object.assign(page, {
         tone: "waiting",
         title: text("panel-sync-joining-title"),
-        detail: text("panel-sync-joining-detail", { platform, name }),
+        detail: text("panel-sync-joining-detail", { name }),
         primary: enterCode,
         secondary: [restore],
       });
@@ -4889,7 +4884,7 @@ function pageFor(input) {
       Object.assign(page, {
         tone: "problem",
         title: text("panel-sync-unpaired-title", { name }),
-        detail: text("panel-sync-unpaired-detail", { platform }),
+        detail: text("panel-sync-unpaired-detail"),
         primary: enterCode,
         secondary: [act("panel-sync-dismiss", "dismissOthers")],
       });

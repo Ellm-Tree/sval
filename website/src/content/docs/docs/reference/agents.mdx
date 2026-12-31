@@ -5,6 +5,7 @@ description: What each agent control does, from Settings › Agents to the card 
 
 import Screenshot from "../../../../components/Screenshot.astro";
 import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 An agent is an AI app on your computer that browses in Sval. Each session
 of the app works in a Workspace of its own. The session follows the rules
@@ -39,9 +40,8 @@ app and Codex, Cursor and Mistral Vibe. Each row says one of these:
   of the app's settings.
 - **This app points to a Sval that has moved. Connect updates it.**
 - **This app has a Sval entry you changed. Connect replaces it.**
-- **This app points to a Sval that isn't on this computer. Fix points it to
-  this Sval.**
-- **Not found on this computer.** The app isn't installed.
+- <Until v="0.1.0-rc.18">**This app points to a Sval that isn't on this computer. Fix points it to this Sval.**</Until><Since v="0.1.0-rc.18">**This app points to a Sval that isn't on this device. Fix points it to this Sval.**</Since>
+- <Until v="0.1.0-rc.18">**Not found on this computer.**</Until><Since v="0.1.0-rc.18">**Not found on this device.**</Since> The app isn't installed.
 - **Sval can't read this app's settings, so it leaves them as they are.**
 
 After a change, the line under the heading says how to restart the app.

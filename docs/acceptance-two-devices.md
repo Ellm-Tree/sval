@@ -35,7 +35,7 @@ mkdir -p "$FOLDER"
 1. **Start A:** `SVAL_DEV_PROFILE=$A ./scripts/run.sh`. In Welcome to Sval,
    choose **I'm new to Sval** and go through the steps. On the last step,
    select **Set up sync**. In Settings › Sync and devices, select **A folder
-   on this computer…** and pick `$FOLDER`. Close the backup dialog.
+   on this device…** and pick `$FOLDER`. Close the backup dialog.
 2. In A, under Devices, select **Add a device…**. Leave the page open: closing
    it takes the code back.
 3. **Start B** from a second terminal, with the same variables set:

@@ -32,7 +32,7 @@ first-run-intro-workspaces-body = A Workspace holds the tabs and groups for what
 first-run-intro-launcher-heading = Press { $keys } to open the Launcher
 first-run-intro-launcher-body = Type to search the web, jump to any open tab on any Workspace, or to run a command. Use the @ shortcuts to search specific sites.
 first-run-intro-data-heading = Your data stays yours
-first-run-intro-data-body = { -brand-short-name } blocks the ways companies track you. Your tabs sync through storage you control, and { -brand-short-name } collects no personal data. An AI assistant on your computer can use { -brand-short-name } only if you want it to, otherwise AI can be off entirely.
+first-run-intro-data-body = { -brand-short-name } blocks the ways companies track you. Your tabs sync through storage you control, and { -brand-short-name } collects no personal data. An AI assistant on this device can use { -brand-short-name } only if you want it to, otherwise AI can be off entirely.
 first-run-intro-next = Next
 # The last frame's button, which leaves the introduction for the steps.
 first-run-intro-get-started = Get started
@@ -95,9 +95,9 @@ first-run-scene-launcher-site-query = alfama
 
 first-run-question-heading = Is this your first time using { -brand-short-name }?
 first-run-question-new = I'm new to { -brand-short-name }
-first-run-question-new-detail = Set up { -brand-short-name } on this computer.
+first-run-question-new-detail = Set up { -brand-short-name } on this device.
 first-run-question-join = I use { -brand-short-name } on another device
-first-run-question-join-detail = Bring your Workspaces from that device to this computer.
+first-run-question-join-detail = Bring your Workspaces to this device.
 
 ## Joining another device: choosing the folder the other device syncs to
 ## Variables:
@@ -272,7 +272,7 @@ first-run-more-toolbar-panel = Panel
 # The name of a layout in which the address bar floats over the page.
 first-run-more-toolbar-zero-g = Zero-G
 first-run-more-agents-title = AI assistants
-first-run-more-agents-text = Let AI assistants on this computer use { -brand-short-name }. You still approve each assistant first.
+first-run-more-agents-text = Let AI assistants on this device use { -brand-short-name }. You still approve each assistant first.
 # A checkbox under the AI assistants setting.
 first-run-more-tools = Let websites offer tools to AI assistants
 first-run-more-tools-detail = A website can offer agents tools, like searching a store or comparing products. You approve each website first.
@@ -295,7 +295,7 @@ first-run-welcome-card = Welcome to { -brand-short-name }! This is your { -brand
 # For someone who imported from Arc, another browser, which had a card of
 # its own.
 first-run-welcome-card-arc = Welcome to { -brand-short-name }! This is your { -brand-short-name } Card, a fun memento for joining { -brand-short-name }. As a previous user of Arc, we carried your Arc Card details over. We hope you enjoy it. Please give us feedback if you have any.
-first-run-welcome-sync-new = Your tabs are only stored on this computer for now.
+first-run-welcome-sync-new = Your tabs are only stored on this device for now.
 first-run-welcome-sync-join = Your Workspaces sync with your other device through the folder you chose.
 first-run-welcome-sync-here = Your Workspaces sync through the folder you chose.
 first-run-welcome-set-up-sync = Set up sync
@@ -330,7 +330,7 @@ first-run-card-stat-favorites = Favorites
 first-run-card-stat-pins = Pins
 first-run-card-stat-devices = Devices that have synced
 first-run-card-stat-rules = Rules in My filters
-first-run-card-stat-blocked = Trackers and ads blocked on this computer
+first-run-card-stat-blocked = Trackers and ads blocked on this device
 # The button that saves the card's picture.
 first-run-card-save = Save image
 first-run-card-done = Done

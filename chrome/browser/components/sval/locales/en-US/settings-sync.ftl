@@ -5,7 +5,7 @@
 ### devices, adding a device with a code, restoring from a backup key and
 ### Crosslink Sync. Also what Sval says about syncing outside Settings: the
 ### offer of Crosslink Sync, a page scrolled to where another device left
-### off, and the question asked when Sval's data moved to another computer.
+### off, and the question asked when Sval's data moved to another device.
 
 ## The sync folder's card.
 ## Variables:
@@ -26,12 +26,7 @@ settings-sync-folder-not-changed = { -brand-short-name } couldn't change the syn
 settings-sync-folder-not-opened = { -brand-short-name } couldn't open the folder.
 settings-sync-sync-failed = { -brand-short-name } couldn't sync.
 # Said once sync is set up again with a new sync key.
-settings-sync-set-up-again-done =
-    { $platform ->
-        [macosx] This Mac has a new sync key. Add each other device again.
-        [win] This PC has a new sync key. Add each other device again.
-       *[other] This computer has a new sync key. Add each other device again.
-    }
+settings-sync-set-up-again-done = This device has a new sync key. Add each other device again.
 # The button beside settings-sync-set-up-again-done.
 settings-sync-set-up-again-add-device = Add a device…
 
@@ -179,10 +174,10 @@ settings-sync-place-scrolled-unnamed =
 # The button that puts the page back where it was.
 settings-sync-place-go-back = Go Back
 
-## The dialog that asks whether Sval's data moved to this computer.
+## The dialog that asks whether Sval's data moved to this device.
 
-settings-sync-moved-title = Did you move { -brand-short-name } to this computer?
-settings-sync-moved-body = { -brand-short-name } was last used on another computer. If you moved { -brand-short-name } to this computer, { -brand-short-name } keeps syncing as the same device. If you'll keep using the other computer too, this computer syncs as a new device.
+settings-sync-moved-title = Did you move { -brand-short-name } to this device?
+settings-sync-moved-body = { -brand-short-name } was last used on another device. If you moved { -brand-short-name } to this device, { -brand-short-name } keeps syncing as the device you moved from. If you'll keep using both devices, { -brand-short-name } syncs this device as a new device.
 settings-sync-moved-same-device = Same device
 settings-sync-moved-new-device = New device
 
@@ -198,7 +193,7 @@ settings-sync-tailnet-pairing-label = Agent access through Tailscale
 settings-sync-heading = Sync
 # The four places, each a button. They also fill the dialog that
 # settings-sync-folder-change opens.
-settings-sync-choose-local = A folder on this computer…
+settings-sync-choose-local = A folder on this device…
 settings-sync-choose-smb = A folder on an SMB server…
 settings-sync-choose-dropbox = A folder in Dropbox…
 settings-sync-choose-onedrive = A folder in OneDrive…
@@ -265,4 +260,4 @@ settings-sync-offer-withdraw = Cancel code
 settings-sync-key-heading = Sync key
 settings-sync-key-start-over = Start over with a new sync key…
 # Shown on a system with no keyring to keep the sync key in.
-settings-sync-key-no-keyring = This computer has no keyring. { -brand-short-name } keeps the sync key in the { -brand-short-name } profile.
+settings-sync-key-no-keyring = This device has no keyring. { -brand-short-name } keeps the sync key in the { -brand-short-name } profile.

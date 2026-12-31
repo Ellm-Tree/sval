@@ -375,17 +375,17 @@ add_task(function newer_schema() {
   );
   Assert.equal(
     got.detail,
-    "iPhone is running a newer version of Sval, so this Mac can't sync with iPhone. Update Sval on this Mac.",
+    "iPhone is running a newer version of Sval, so this device can't sync with iPhone. Update Sval on this device.",
     "Settings says which device and what to do"
   );
   Assert.equal(
     indicatorFor({ newerSchema: [null] }).detail,
-    "Another device is running a newer version of Sval, so this Mac can't sync with the newer version. Update Sval on this Mac.",
+    "Another device is running a newer version of Sval, so this device can't sync with the newer version. Update Sval on this device.",
     "a device with no name yet is called another device"
   );
   Assert.equal(
     several.detail,
-    "iPhone and Work Laptop are running a newer version of Sval, so this Mac can't sync with the newer version. Update Sval on this Mac.",
+    "iPhone and Work Laptop are running a newer version of Sval, so this device can't sync with the newer version. Update Sval on this device.",
     "and several devices read as a list"
   );
   Assert.equal(
@@ -1055,22 +1055,16 @@ add_task(function sync_page_with_the_key_store_refusing_keys() {
   );
 });
 
-add_task(function sync_page_names_the_folder_and_the_computer() {
+add_task(function sync_page_names_the_folder_and_the_device() {
   const synced = pageFor();
   Assert.ok(
     synced.stop.title.includes(synced.location.name),
     "stopping names the folder it stops syncing with"
   );
-  for (const [platform, noun] of [
-    ["macosx", "Mac"],
-    ["win", "PC"],
-    ["linux", "computer"],
-  ]) {
-    Assert.ok(
-      pageFor({ platform }).stop.body.includes(`this ${noun}`),
-      `the stop dialog names this ${noun}`
-    );
-  }
+  Assert.ok(
+    synced.stop.body.includes("this device"),
+    "the stop dialog says the Workspaces stay on this device"
+  );
   Assert.ok(
     pageFor({}, { sharedRoot: SMB_ROOT }).stop.body.includes("SMB"),
     "and the sign-in Sval forgets"

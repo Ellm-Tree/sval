@@ -3,6 +3,9 @@ title: Stop syncing on this device
 description: Keep your Workspaces on this device only, and stop using the sync folder.
 ---
 
+import Until from "../../../../../components/docs/Until.astro";
+import Since from "../../../../../components/docs/Since.astro";
+
 When you stop syncing, this device stops using the sync folder. Your Workspaces stay on
 the device as they are.
 
@@ -25,7 +28,7 @@ The Sync card says "Sync is off" and offers the ways to choose a folder.
   SMB server, Dropbox, or OneDrive.
 - Your other devices keep syncing with each other through the folder.
 - This computer keeps the sync key. To sync again, choose the same folder
-  with **A folder on this computer…**.
+  with <Until v="0.1.0-rc.18">**A folder on this computer…**</Until><Since v="0.1.0-rc.18">**A folder on this device…**</Since>.
 
 - Stopping sync doesn't stop a device you no longer have from reading the
   folder. To shut a lost device out, see

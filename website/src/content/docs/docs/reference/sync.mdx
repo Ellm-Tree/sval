@@ -4,6 +4,8 @@ description: What each control in Settings › Sync and devices does, and what t
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Until from "../../../../components/docs/Until.astro";
+import Since from "../../../../components/docs/Since.astro";
 
 Sval syncs through a folder you choose, and encrypts everything it puts
 there with a key only your devices have. Settings › Sync and devices holds
@@ -18,7 +20,7 @@ then the buttons for the current state, with **Stop syncing** last. The
 first button is the most likely fix. The sync folder comes under the row.
 While no folder is chosen, the Sync card offers these ways to sync.
 
-- **A folder on this computer…** You choose a folder every device can
+- <Until v="0.1.0-rc.18">**A folder on this computer…**</Until><Since v="0.1.0-rc.18">**A folder on this device…**</Since> You choose a folder every device can
   reach, such as a folder in iCloud Drive.
 - **A folder on an SMB server…** You sign in to a file server, such as a
   NAS, then choose or make a folder on the server. You don't need to connect
@@ -58,9 +60,9 @@ fix. In the table, *folder* stands for the sync folder's name.
 | Sign in to Dropbox again | **Sign in to Dropbox…** |
 | The SMB server didn't accept the sign-in | **Edit connection…** |
 | Sync stopped | **Choose another folder…** |
-| Sync is off on this Mac, PC, or computer | **Enter code…**, **Restore from a backup…**, **Start over with a new sync key…** |
+| Sync is off on <Until v="0.1.0-rc.18">this Mac, PC, or computer</Until><Since v="0.1.0-rc.18">this device</Since> | **Enter code…**, **Restore from a backup…**, **Start over with a new sync key…** |
 | Sync needs Keychain access, Credential Manager access, or the keyring | **Try again** |
-| Sval can't unlock the saved sync key on this Mac, PC, or computer | None |
+| Sval can't unlock the saved sync key on <Until v="0.1.0-rc.18">this Mac, PC, or computer</Until><Since v="0.1.0-rc.18">this device</Since> | None |
 | Waiting for the sync key | **Enter code…**, **Restore from a backup…** |
 | Another device is using *folder* | **Enter code…**, **Dismiss** |
 | Can't sync with another device | **Check for updates…** |

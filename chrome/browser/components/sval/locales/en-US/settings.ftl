@@ -149,7 +149,7 @@ settings-theme-follow-system = Follow system
 settings-theme-omarchy-label = Use Omarchy's theme colors
 settings-theme-omarchy-description = { -brand-short-name }'s windows start from your Omarchy theme's background and fade into each Workspace's color.
 settings-theme-transparency-label = Show Workspace transparency
-settings-theme-transparency-description = Turn this setting off to make { -brand-short-name }'s windows, menus, and dialogs solid on this device, so { -brand-short-name } uses less of your computer's graphics chip.
+settings-theme-transparency-description = Turn this setting off to make { -brand-short-name }'s windows, menus, and dialogs solid on this device, so { -brand-short-name } uses less of the graphics chip.
 settings-theme-manage = Manage themes
 
 ## Appearance: Accessibility
@@ -235,8 +235,8 @@ settings-history-choices-description = Choose whether { -brand-short-name } save
 
 settings-certificates-label = Certificates
 settings-certificates-description = A certificate proves that a secure connection reaches the real website.
-settings-certificates-third-party-label = Trust the root certificates installed on this computer
-settings-certificates-third-party-description = Security software and work computers install certificates of their own to check secure connections.
+settings-certificates-third-party-label = Trust the root certificates installed on this device
+settings-certificates-third-party-description = Security software and workplaces install certificates of their own to check secure connections.
 settings-proxy-label = Proxy
 settings-proxy-description = A proxy stands between { -brand-short-name } and the internet, such as one your workplace runs.
 
@@ -260,11 +260,11 @@ settings-battery-keywords = battery saver power energy plugged unplugged perform
 settings-battery-saver-label = Turn on Battery Saver
 settings-battery-saver-description = Battery Saver makes your battery last longer. While Battery Saver is on, { -brand-short-name } draws fewer frames on a fast screen, slows tabs in the background, and puts a Workspace to sleep 30 minutes after you leave it.
 # The three answers to settings-battery-saver-label.
-settings-battery-saver-unplugged = When your computer is on battery
+settings-battery-saver-unplugged = When this device is on battery
 settings-battery-saver-always = Always
 settings-battery-saver-never = Never
 settings-battery-acceleration-label = Use hardware acceleration
-settings-battery-acceleration-description = { -brand-short-name } draws pages and video with your computer's graphics chip. If pages look wrong or video stutters, turn hardware acceleration off and restart { -brand-short-name }.
+settings-battery-acceleration-description = { -brand-short-name } draws pages and video with this device's graphics chip. If pages look wrong or video stutters, turn hardware acceleration off and restart { -brand-short-name }.
 
 ## The notice that opens from the toolbar's Battery Saver button
 
@@ -360,7 +360,7 @@ settings-address-pin-clean-address-description = Copies the page's address witho
 
 # The system's own setting turns transparency off, on macOS, Windows and
 # Linux.
-settings-transparency-system-macos = Your Mac's Reduce transparency setting is on.
+settings-transparency-system-macos = The Reduce transparency setting in macOS is on.
 settings-transparency-system-windows = The Transparency effects setting in Windows is off.
 settings-transparency-system-linux = Your desktop's high contrast setting is on.
 settings-transparency-unsupported-windows = Transparency needs Windows 11 version 22H2 or later.
@@ -980,7 +980,7 @@ settings-about-config-description = A wrong value in about:config can break { -b
 settings-about-config-keywords = about:config preferences
 settings-about-config-open = Open about:config
 settings-troubleshooting-label = Troubleshooting information
-settings-troubleshooting-description = See details about { -brand-short-name } and your computer to share when you report a problem.
+settings-troubleshooting-description = See details about { -brand-short-name } and this device to share when you report a problem.
 settings-troubleshooting-keywords = about:support troubleshooting support diagnostics
 settings-troubleshooting-open = Open about:support
 

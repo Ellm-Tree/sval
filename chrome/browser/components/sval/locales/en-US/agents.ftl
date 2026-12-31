@@ -17,7 +17,7 @@ agents-ask-deny = Deny
 # what the answer is saved for.
 agents-ask-remember-for = Remember for
 agents-ask-site = Agent “{ $agent }” wants to open { $site }.
-agents-ask-site-computer = Agent “{ $agent }” wants to open { $site }, a service on this computer.
+agents-ask-site-computer = Agent “{ $agent }” wants to open { $site }, a service on this device.
 agents-ask-site-network = Agent “{ $agent }” wants to open { $site }, a device on your local network.
 agents-ask-allow-all-sites = Allow all sites
 agents-ask-downloads = Agent “{ $agent }” wants to download files from { $site }.
@@ -25,7 +25,7 @@ agents-ask-downloads-always-allow = Always allow downloads
 agents-ask-downloads-always-deny = Always deny downloads
 agents-ask-downloads-always-allow-site = Always allow downloads from { $site }
 agents-ask-downloads-always-deny-site = Always deny downloads from { $site }
-agents-ask-uploads = Agent “{ $agent }” wants to upload files from your computer to { $site }.
+agents-ask-uploads = Agent “{ $agent }” wants to upload files from this device to { $site }.
 # The list of files follows. "Allow" and "Always allow" are the answers'
 # labels, and "as chosen below" is the choice agents-ask-uploads-covers names.
 #   $folders (String) - The files' folders, as a list of paths.
@@ -305,8 +305,8 @@ agents-client-none = Not connected.
 agents-client-connected = Connected.
 agents-client-changed = This app has a { -brand-short-name } entry you changed. Connect replaces it.
 agents-client-moved = This app points to a { -brand-short-name } that has moved. Connect updates it.
-agents-client-broken = This app points to a { -brand-short-name } that isn't on this computer. Fix points it to this { -brand-short-name }.
-agents-client-missing = Not found on this computer.
+agents-client-broken = This app points to a { -brand-short-name } that isn't on this device. Fix points it to this { -brand-short-name }.
+agents-client-missing = Not found on this device.
 agents-client-unreadable = { -brand-short-name } can't read this app's settings, so it leaves them as they are.
 agents-client-connect = Connect
 agents-client-connect-label = Connect { $app }
@@ -422,7 +422,7 @@ agents-every-site-note = A site with its own rule below follows that rule for ea
 agents-open-name = Open pages
 agents-open-every-label = Open pages on every site
 agents-open-every-ask = { -brand-short-name } asks you the first time the agent opens a site, and your answer becomes that site's own rule.
-agents-open-every-allow = The agent opens and reads a site's pages without asking, except a service on this computer or a device on your local network.
+agents-open-every-allow = The agent opens and reads a site's pages without asking, except a service on this device or another device on your local network.
 agents-open-every-deny = The agent can't open a site that has no rule of its own.
 agents-changes-name = Make changes
 agents-changes-every-label = Make changes on every site
@@ -546,10 +546,10 @@ agents-rule-open-label = Open pages on { $site }
 agents-rule-changes-what = Whether the agent can submit forms and make other changes on the site.
 agents-rule-changes-label = Make changes on { $site }
 agents-rule-downloads-name = Downloads
-agents-rule-downloads-what = Whether the agent can save files from the site to this computer.
+agents-rule-downloads-what = Whether the agent can save files from the site to this device.
 agents-rule-downloads-label = Downloads on { $site }
 agents-rule-uploads-name = Uploads
-agents-rule-uploads-what = Whether the agent can send files from this computer to the site.
+agents-rule-uploads-what = Whether the agent can send files from this device to the site.
 agents-rule-uploads-label = Uploads on { $site }
 #   $count (Number) - How many folders the agent can upload from.
 agents-rule-uploads-allow-from =
@@ -661,13 +661,13 @@ agents-tailnet-sign-in-failed = { -brand-short-name } couldn't get a sign-in lin
 # The title of the window that chooses the file.
 agents-tailnet-key-pick = Choose a Tailscale auth key file
 agents-tailnet-key-failed = { -brand-short-name } couldn't sign in with the auth key. Try again.
-agents-tailnet-turn-on-failed = Agent access through Tailscale couldn't turn on. Check that your computer lets { -brand-short-name }'s Tailscale helper start when you log in, then try again.
+agents-tailnet-turn-on-failed = Agent access through Tailscale couldn't turn on. Check that this device lets { -brand-short-name }'s Tailscale helper start when you log in, then try again.
 agents-tailnet-turn-off-failed = { -brand-short-name } couldn't turn off agent access through Tailscale completely. Try again.
 agents-tailnet-off-title = Turn off agent access through Tailscale?
 # "Tailscale details" and "Advanced" are parts of the settings.
 agents-tailnet-off-body = { -brand-short-name } leaves your tailnet and erases the sign-in and every setting in Tailscale details: who can connect, what agents can do on sites, the sites in Advanced, and the apps that have connected.
 agents-tailnet-off-ok = Turn Off and Erase
-agents-tailnet-helper-note = { -brand-short-name }'s Tailscale helper keeps agent access through Tailscale on after you quit { -brand-short-name } and starts again when you log in to this computer.
+agents-tailnet-helper-note = { -brand-short-name }'s Tailscale helper keeps agent access through Tailscale on after you quit { -brand-short-name } and starts again when you log in to this device.
 agents-tailnet-save-failed = { -brand-short-name } couldn't save the change. Try again.
 agents-tailnet-list-not-sent = { -brand-short-name } saved the change, but { -brand-short-name }'s Tailscale helper didn't get the new list of who can connect. Try again.
 

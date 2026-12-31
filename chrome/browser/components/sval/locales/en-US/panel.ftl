@@ -503,32 +503,18 @@ panel-color-desktop-theme = Start from your Omarchy theme
 panel-color-change-in-settings = Change in Settings
 
 ## What choosing a sync folder answers, in Settings and in first run.
-## Variables:
-##   $platform (String) - "macosx", "win" or another system's name.
 
 panel-folder-not-ready = { -brand-short-name } isn't ready yet. The folder didn't change.
-panel-folder-key-not-saved =
-    { $platform ->
-        [macosx] { -brand-short-name } couldn't save a sync key on this Mac. The sync folder didn't change.
-        [win] { -brand-short-name } couldn't save a sync key on this PC. The sync folder didn't change.
-       *[other] { -brand-short-name } couldn't save a sync key on this computer. The sync folder didn't change.
-    }
+panel-folder-key-not-saved = { -brand-short-name } couldn't save a sync key on this device. The sync folder didn't change.
 panel-folder-key-found = { -brand-short-name } found your sync key from an earlier install. Your Workspaces are syncing again.
 panel-folder-not-found = { -brand-short-name } can't find the folder. If the folder is on a drive, connect the drive.
 panel-folder-not-reached = { -brand-short-name } can't reach the folder. { -brand-short-name } syncs once the folder is reachable.
 
 ## The dialog that confirms starting over with a new sync key, and what
 ## restoring from a backup key answers.
-## Variables:
-##   $platform (String) - "macosx", "win" or another system's name.
 
 panel-start-over-title = Start over with a new sync key?
-panel-start-over-body =
-    { $platform ->
-        [macosx] { -brand-short-name } makes a new sync key for this Mac. Other devices stop syncing until you add each device again. If this Mac still has the old sync key, { -brand-short-name } deletes the old sync key's files from the sync folder.
-        [win] { -brand-short-name } makes a new sync key for this PC. Other devices stop syncing until you add each device again. If this PC still has the old sync key, { -brand-short-name } deletes the old sync key's files from the sync folder.
-       *[other] { -brand-short-name } makes a new sync key for this computer. Other devices stop syncing until you add each device again. If this computer still has the old sync key, { -brand-short-name } deletes the old sync key's files from the sync folder.
-    }
+panel-start-over-body = { -brand-short-name } makes a new sync key for this device. Other devices stop syncing until you add each other device again. If this device still has the old sync key, { -brand-short-name } deletes the old sync key's files from the sync folder.
 panel-start-over-confirm = Start over
 panel-restore-not-a-key = The text isn't a backup key. Check the backup key.
 panel-restore-no-folder = Choose the sync folder first.
@@ -740,20 +726,10 @@ panel-pairing-reason-key-store =
         [win] { -brand-short-name } needs Windows Credential Manager access.
        *[other] { -brand-short-name } needs your keyring.
     }
-panel-pairing-reason-key-sealed =
-    { $platform ->
-        [macosx] { -brand-short-name } can't unlock the saved sync key on this Mac.
-        [win] { -brand-short-name } can't unlock the saved sync key on this PC.
-       *[other] { -brand-short-name } can't unlock the saved sync key on this computer.
-    }
+panel-pairing-reason-key-sealed = { -brand-short-name } can't unlock the saved sync key on this device.
 # Follows the colon of panel-pairing-failed in the same sentence.
 panel-pairing-reason-no-folder = choose a sync folder first.
-panel-pairing-reason-own-unreadable =
-    { $platform ->
-        [macosx] { -brand-short-name } can't read the Workspaces on this Mac.
-        [win] { -brand-short-name } can't read the Workspaces on this PC.
-       *[other] { -brand-short-name } can't read the Workspaces on this computer.
-    }
+panel-pairing-reason-own-unreadable = { -brand-short-name } can't read the Workspaces on this device.
 panel-pairing-try-again = Try Again
 # Asks the system's key store for the sync key again.
 panel-pairing-allow-access = Allow Access
@@ -765,7 +741,6 @@ panel-pairing-send-report = Send Report…
 ##   $count (Number) - How many minutes, hours or days ago.
 ##   $name (String) - The sync folder's name, such as "Dropbox › Sval".
 ##   $device (String) - The name of another of the user's devices.
-##   $platform (String) - "macosx", "win" or another system's name.
 
 panel-sync-files-too-large = The files in your sync folder are too large to sync.
 panel-synced-never = Not synced yet
@@ -823,12 +798,7 @@ panel-sync-folder-sign-in-title = Can't sign in to sync folder
 panel-sync-unpaired-title = Another device is using { $name }
 panel-sync-unpaired-title-unnamed = Another device is using the sync folder
 panel-sync-newer-title = Can't sync with another device
-panel-sync-newer-own-title =
-    { $platform ->
-        [macosx] Can't sync this Mac
-        [win] Can't sync this PC
-       *[other] Can't sync this computer
-    }
+panel-sync-newer-own-title = Can't sync this device
 panel-sync-clock-ahead-title = { $device }'s clock is ahead
 panel-sync-clocks-title = Check your devices' clocks
 panel-sync-key-unreadable-title = Sync needs access
@@ -849,73 +819,33 @@ panel-sync-private-only-title = You can't change sync settings while every open 
 panel-sync-not-ready-title = Sync settings appear once { -brand-short-name } has opened a window
 # Shown while a sync folder the user chose is set up.
 panel-sync-working = Setting up sync with { $name }…
-panel-sync-no-folder-detail =
-    { $platform ->
-        [macosx] Your Workspaces are on this Mac only. To sync, choose a folder every device can reach.
-        [win] Your Workspaces are on this PC only. To sync, choose a folder every device can reach.
-       *[other] Your Workspaces are on this computer only. To sync, choose a folder every device can reach.
-    }
+panel-sync-no-folder-detail = Your Workspaces are on this device only. To sync, choose a folder every device can reach.
 # Opens a detail below with when this device last synced.
 #   $lastSynced (String) - One of the panel-last-synced messages above.
 #   $detail (String) - The detail's own sentences.
 panel-sync-detail-after-last-synced = { $lastSynced }. { $detail }
-panel-sync-offline-detail =
-    { $platform ->
-        [macosx] Your Workspaces stay on this Mac. { -brand-short-name } syncs again once { $name } is reachable.
-        [win] Your Workspaces stay on this PC. { -brand-short-name } syncs again once { $name } is reachable.
-       *[other] Your Workspaces stay on this computer. { -brand-short-name } syncs again once { $name } is reachable.
-    }
+panel-sync-offline-detail = Your Workspaces stay on this device. { -brand-short-name } syncs again once { $name } is reachable.
 # This device has never synced with the folder.
-panel-sync-offline-never-detail =
-    { $platform ->
-        [macosx] Your Workspaces stay on this Mac. { -brand-short-name } syncs once { $name } is reachable.
-        [win] Your Workspaces stay on this PC. { -brand-short-name } syncs once { $name } is reachable.
-       *[other] Your Workspaces stay on this computer. { -brand-short-name } syncs once { $name } is reachable.
-    }
-panel-sync-helper-detail =
-    { $platform ->
-        [macosx] Your Workspaces stay on this Mac while { -brand-short-name } keeps trying.
-        [win] Your Workspaces stay on this PC while { -brand-short-name } keeps trying.
-       *[other] Your Workspaces stay on this computer while { -brand-short-name } keeps trying.
-    }
+panel-sync-offline-never-detail = Your Workspaces stay on this device. { -brand-short-name } syncs once { $name } is reachable.
+panel-sync-helper-detail = Your Workspaces stay on this device while { -brand-short-name } keeps trying.
 # "Change…" is the label of the card's button that chooses another folder.
 panel-sync-folder-missing-detail = Connect the drive that holds { $name }, or select Change… to choose { $name } in the new place.
 panel-sync-folder-gone-detail = If you moved { $name }, choose the folder in the new place. Otherwise, set up { $name } again.
 panel-sync-folder-denied-page-title = { -brand-short-name } can't open { $name }
 panel-sync-folder-denied-detail = { -brand-short-name } needs permission to read and write { $name }.
 panel-sync-sign-in-cloud-title = Sign in to { $service } again
-panel-sync-sign-in-cloud-detail =
-    { $platform ->
-        [macosx] { $service } stopped accepting { -brand-short-name }'s sign-in. This Mac can't sync until you sign in to { $service } again.
-        [win] { $service } stopped accepting { -brand-short-name }'s sign-in. This PC can't sync until you sign in to { $service } again.
-       *[other] { $service } stopped accepting { -brand-short-name }'s sign-in. This computer can't sync until you sign in to { $service } again.
-    }
+panel-sync-sign-in-cloud-detail = { $service } stopped accepting { -brand-short-name }'s sign-in. This device can't sync until you sign in to { $service } again.
 panel-sync-sign-in-smb-title = The SMB server didn't accept the sign-in
 panel-sync-sign-in-smb-detail = Check the username and password for the SMB server.
 panel-sync-too-large-detail = The files in { $name } are too large to sync. Choose a different folder.
-panel-sync-key-gone-title =
-    { $platform ->
-        [macosx] Sync is off on this Mac
-        [win] Sync is off on this PC
-       *[other] Sync is off on this computer
-    }
-panel-sync-key-gone-detail =
-    { $platform ->
-        [macosx] This Mac has no sync key for the Workspaces in { $name }. Your Workspaces are safe on this Mac.
-        [win] This PC has no sync key for the Workspaces in { $name }. Your Workspaces are safe on this PC.
-       *[other] This computer has no sync key for the Workspaces in { $name }. Your Workspaces are safe on this computer.
-    }
-panel-sync-key-sealed-title =
-    { $platform ->
-        [macosx] { -brand-short-name } can't unlock the saved sync key on this Mac
-        [win] { -brand-short-name } can't unlock the saved sync key on this PC
-       *[other] { -brand-short-name } can't unlock the saved sync key on this computer
-    }
+panel-sync-key-gone-title = Sync is off on this device
+panel-sync-key-gone-detail = This device has no sync key for the Workspaces in { $name }. Your Workspaces are safe on this device.
+panel-sync-key-sealed-title = { -brand-short-name } can't unlock the saved sync key on this device
 panel-sync-key-sealed-detail =
     { $platform ->
-        [macosx] The Keychain item that opens what { -brand-short-name } saved on this Mac is missing or belongs to another copy of { -brand-short-name }, so sync is off on this Mac.
-        [win] The Windows Credential Manager item that opens what { -brand-short-name } saved on this PC is missing or belongs to another copy of { -brand-short-name }, so sync is off on this PC.
-       *[other] The keyring item that opens what { -brand-short-name } saved on this computer is missing or belongs to another copy of { -brand-short-name }, so sync is off on this computer.
+        [macosx] The Keychain item that opens what { -brand-short-name } saved on this device is missing or belongs to another copy of { -brand-short-name }, so sync is off on this device.
+        [win] The Windows Credential Manager item that opens what { -brand-short-name } saved on this device is missing or belongs to another copy of { -brand-short-name }, so sync is off on this device.
+       *[other] The keyring item that opens what { -brand-short-name } saved on this device is missing or belongs to another copy of { -brand-short-name }, so sync is off on this device.
     }
 panel-sync-key-access-title =
     { $platform ->
@@ -927,49 +857,19 @@ panel-sync-key-access-title =
 panel-sync-key-access-step =
     { $platform ->
         [macosx] Choose Always Allow when macOS asks.
-        [win] Try again, or restart this PC.
+        [win] Try again, or restart this device.
        *[other] Unlock the keyring when asked.
     }
-panel-sync-joining-detail =
-    { $platform ->
-        [macosx] This Mac needs the sync key for { $name }.
-        [win] This PC needs the sync key for { $name }.
-       *[other] This computer needs the sync key for { $name }.
-    }
+panel-sync-joining-detail = This device needs the sync key for { $name }.
 # "Settings › Sync and devices › Add a device" is the way to a button on the
 # other device's Settings page.
-panel-sync-unpaired-detail =
-    { $platform ->
-        [macosx] The other device has a different sync key. On the other device, go to Settings › Sync and devices › Add a device. Then enter the code on this Mac.
-        [win] The other device has a different sync key. On the other device, go to Settings › Sync and devices › Add a device. Then enter the code on this PC.
-       *[other] The other device has a different sync key. On the other device, go to Settings › Sync and devices › Add a device. Then enter the code on this computer.
-    }
-panel-sync-newer-device-detail =
-    { $platform ->
-        [macosx] { $device } is running a newer version of { -brand-short-name }, so this Mac can't sync with { $device }. Update { -brand-short-name } on this Mac.
-        [win] { $device } is running a newer version of { -brand-short-name }, so this PC can't sync with { $device }. Update { -brand-short-name } on this PC.
-       *[other] { $device } is running a newer version of { -brand-short-name }, so this computer can't sync with { $device }. Update { -brand-short-name } on this computer.
-    }
-panel-sync-newer-devices-detail =
-    { $platform ->
-        [macosx] { $devices } are running a newer version of { -brand-short-name }, so this Mac can't sync with the newer version. Update { -brand-short-name } on this Mac.
-        [win] { $devices } are running a newer version of { -brand-short-name }, so this PC can't sync with the newer version. Update { -brand-short-name } on this PC.
-       *[other] { $devices } are running a newer version of { -brand-short-name }, so this computer can't sync with the newer version. Update { -brand-short-name } on this computer.
-    }
+panel-sync-unpaired-detail = The other device has a different sync key. On the other device, go to Settings › Sync and devices › Add a device. Then enter the code on this device.
+panel-sync-newer-device-detail = { $device } is running a newer version of { -brand-short-name }, so this device can't sync with { $device }. Update { -brand-short-name } on this device.
+panel-sync-newer-devices-detail = { $devices } are running a newer version of { -brand-short-name }, so this device can't sync with the newer version. Update { -brand-short-name } on this device.
 # A device whose name has not arrived.
-panel-sync-newer-unnamed-detail =
-    { $platform ->
-        [macosx] Another device is running a newer version of { -brand-short-name }, so this Mac can't sync with the newer version. Update { -brand-short-name } on this Mac.
-        [win] Another device is running a newer version of { -brand-short-name }, so this PC can't sync with the newer version. Update { -brand-short-name } on this PC.
-       *[other] Another device is running a newer version of { -brand-short-name }, so this computer can't sync with the newer version. Update { -brand-short-name } on this computer.
-    }
+panel-sync-newer-unnamed-detail = Another device is running a newer version of { -brand-short-name }, so this device can't sync with the newer version. Update { -brand-short-name } on this device.
 # This device's own Workspaces were saved by a newer version.
-panel-sync-newer-own-detail =
-    { $platform ->
-        [macosx] A newer { -brand-short-name } saved the Workspaces on this Mac. Update { -brand-short-name } on this Mac to keep syncing.
-        [win] A newer { -brand-short-name } saved the Workspaces on this PC. Update { -brand-short-name } on this PC to keep syncing.
-       *[other] A newer { -brand-short-name } saved the Workspaces on this computer. Update { -brand-short-name } on this computer to keep syncing.
-    }
+panel-sync-newer-own-detail = A newer { -brand-short-name } saved the Workspaces on this device. Update { -brand-short-name } on this device to keep syncing.
 panel-sync-clock-ahead-detail = On { $device }, set the correct time.
 panel-sync-clocks-detail = On each of your devices, check that the clock shows the correct time.
 
@@ -978,7 +878,6 @@ panel-sync-clocks-detail = On each of your devices, check that the clock shows t
 ## Variables:
 ##   $name (String) - The sync folder's name, such as "Dropbox › Sval".
 ##   $service (String) - A cloud service's name, such as "Dropbox".
-##   $platform (String) - "macosx", "win" or another system's name.
 
 # Opens the dialog that says what stopped sync.
 panel-sync-show-details = Show details
@@ -996,24 +895,9 @@ panel-sync-dismiss = Dismiss
 panel-sync-check-updates = Check for updates…
 panel-sync-stop-label = Stop syncing
 panel-sync-stop-title = Stop syncing with { $name }?
-panel-sync-stop-body =
-    { $platform ->
-        [macosx] Your Workspaces stay on this Mac. This Mac stops syncing until you choose a sync folder again.
-        [win] Your Workspaces stay on this PC. This PC stops syncing until you choose a sync folder again.
-       *[other] Your Workspaces stay on this computer. This computer stops syncing until you choose a sync folder again.
-    }
-panel-sync-stop-body-smb =
-    { $platform ->
-        [macosx] Your Workspaces stay on this Mac. This Mac stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the sign-in for the SMB server.
-        [win] Your Workspaces stay on this PC. This PC stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the sign-in for the SMB server.
-       *[other] Your Workspaces stay on this computer. This computer stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the sign-in for the SMB server.
-    }
-panel-sync-stop-body-cloud =
-    { $platform ->
-        [macosx] Your Workspaces stay on this Mac. This Mac stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the { $service } sign-in.
-        [win] Your Workspaces stay on this PC. This PC stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the { $service } sign-in.
-       *[other] Your Workspaces stay on this computer. This computer stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the { $service } sign-in.
-    }
+panel-sync-stop-body = Your Workspaces stay on this device. This device stops syncing until you choose a sync folder again.
+panel-sync-stop-body-smb = Your Workspaces stay on this device. This device stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the sign-in for the SMB server.
+panel-sync-stop-body-cloud = Your Workspaces stay on this device. This device stops syncing until you choose a sync folder again. { -brand-short-name } also forgets the { $service } sign-in.
 
 ## Why { -brand-short-name } could not save the Workspaces on this device.
 

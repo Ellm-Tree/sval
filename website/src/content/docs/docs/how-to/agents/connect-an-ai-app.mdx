@@ -4,6 +4,8 @@ description: Let an AI app on your computer, like Claude Code or Cursor, browse 
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Until from "../../../../../components/docs/Until.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 Sval has no AI of its own. An AI app on your computer can browse for you
 through Sval MCP, the MCP server that comes with Sval. To set that up you
@@ -43,8 +45,8 @@ The app gets its own Workspace, in a window that opens behind yours.
 ## Details
 
 - Sval can connect Claude Code, Claude Desktop, the ChatGPT desktop app and
-  Codex, Cursor, and Mistral Vibe. If an app isn't installed, its row says
-  **Not found on this computer.**
+  Codex, Cursor, and Mistral Vibe.
+- The row of an app that isn't installed says <Until v="0.1.0-rc.18">**Not found on this computer.**</Until><Since v="0.1.0-rc.18">**Not found on this device.**</Since>
 - You approve an app once. After that, every session of the app can use
   Sval, from any folder, without asking again.
 - Each session of the app gets a Workspace of its own. When you resume a
@@ -83,7 +85,7 @@ the file path shown under Other apps. To copy that path, select **Copy**.
 
 ## If something goes wrong
 
-- **This app points to a Sval that isn't on this computer.** The app's
+- <Until v="0.1.0-rc.18">**This app points to a Sval that isn't on this computer.**</Until><Since v="0.1.0-rc.18">**This app points to a Sval that isn't on this device.**</Since> The app's
   settings name a copy of Sval that's gone. Select **Fix** to point the app
   to the Sval you're using.
 - **This app points to a Sval that has moved.** Select **Connect** to
