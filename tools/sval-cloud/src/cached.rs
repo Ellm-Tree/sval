@@ -145,14 +145,19 @@ impl<S: Store> Store for Cached<S> {
         self.store.make_dirs(path)
     }
 
+    /// The store tells of each change once, so what is held goes with it.
     fn changed(&mut self) -> Result<bool> {
-        self.store.changed()
-    }
-
-    fn begin_step(&mut self) {
-        if self.store.changed() != Ok(false) {
+        let changed = self.store.changed();
+        if changed != Ok(false) {
             self.drop_all();
         }
+        changed
+    }
+
+    /// One that can't say what changed has dropped everything, and the
+    /// step's own calls meet the failure.
+    fn begin_step(&mut self) {
+        let _ = self.changed();
     }
 
     fn take_renewed_sign_in(&mut self) -> Option<String> {

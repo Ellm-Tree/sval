@@ -208,6 +208,7 @@ add_task(async function a_join_names_an_smb_or_dropbox_folder() {
     smbButton,
     dropboxButton,
     section.querySelector(".sval-fr-connect-onedrive"),
+    section.querySelector(".sval-fr-connect-googledrive"),
   ]) {
     Assert.ok(!way.hidden && !way.disabled, `${way.className} is offered`);
   }

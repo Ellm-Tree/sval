@@ -649,6 +649,7 @@ browser.jar:
     content/browser/sval/import-brands/vivaldi.png (import-brands/vivaldi.png)
     content/browser/sval/import-brands/zen.png (import-brands/zen.png)
     content/browser/sval/sync-services/dropbox.svg (sync-services/dropbox.svg)
+    content/browser/sval/sync-services/googledrive.svg (sync-services/googledrive.svg)
     content/browser/sval/sync-services/nextcloud.svg (sync-services/nextcloud.svg)
     content/browser/sval/sync-services/onedrive.svg (sync-services/onedrive.svg)
     content/browser/sval/community/bluesky.svg (community/bluesky.svg)

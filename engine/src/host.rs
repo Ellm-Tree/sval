@@ -91,6 +91,7 @@ pub(crate) struct JsFileProblem {
     own: bool,
     device: String,
     reason: String,
+    code: &'static str,
 }
 
 impl From<FileProblem> for JsFileProblem {
@@ -100,6 +101,7 @@ impl From<FileProblem> for JsFileProblem {
             own: problem.own,
             device: problem.device.to_string(),
             reason: problem.reason,
+            code: problem.code,
         }
     }
 }
@@ -741,6 +743,7 @@ mod tests {
                 own: true,
                 device: crate::store::DeviceId::from_bytes([0xcd; 16]),
                 reason: "r".into(),
+                code: "json",
             }],
             schema_too_new: vec![],
             refused_write: true,
@@ -775,6 +778,7 @@ mod tests {
                 "own": true,
                 "device": "cd".repeat(16),
                 "reason": "r",
+                "code": "json",
             })
         );
         assert_eq!(json["harmedByClock"][0], "ab".repeat(16));

@@ -14,7 +14,7 @@
 use crate::errors::{error_name, Failure};
 use crate::links::is_link;
 use crate::paths::{is_contained, is_root, join};
-use crate::remote::{auth_for, Location};
+use crate::remote::{auth_for, finish_sign_in, Location};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
@@ -107,6 +107,12 @@ enum Op<'a> {
     MakeDir(&'a str),
     /// The folders in the root itself, for choosing one inside it.
     ListFolders,
+    /// Trades the code a provider's page sent back for a sign-in.
+    SignIn {
+        code: &'a str,
+        verifier: &'a str,
+        redirect: &'a str,
+    },
 }
 
 struct Request<'a> {
@@ -386,6 +392,11 @@ fn parse(value: &Value) -> Option<Request<'_>> {
         }
         "makeDir" => Op::MakeDir(path()?),
         "listFolders" => Op::ListFolders,
+        "signIn" => Op::SignIn {
+            code: value.get("code")?.as_str()?,
+            verifier: value.get("verifier")?.as_str()?,
+            redirect: value.get("redirect")?.as_str()?,
+        },
         _ => return None,
     };
     let wanted = match &op {
@@ -573,6 +584,17 @@ impl Folder {
             }
         }
         if let Some(location) = Location::parse(request.root) {
+            if let Op::SignIn {
+                code,
+                verifier,
+                redirect,
+            } = request.op
+            {
+                return match finish_sign_in(&location, verifier, code, redirect) {
+                    Ok(token) => json!({ "reachable": true, "refreshToken": token }),
+                    Err(err) => unreachable("io-error", Some(err.name())),
+                };
+            }
             let Some(auth) = auth_for(&location, value) else {
                 return unreachable("io-error", Some("SignInError"));
             };
@@ -718,6 +740,8 @@ impl Folder {
                 Ok(json!({ "reachable": true }))
             }
             Op::ListFolders => list_folders(Path::new(root)),
+            // A folder on this computer has no provider to sign in to.
+            Op::SignIn { .. } => Ok(unreachable("io-error", Some("InvalidRequest"))),
         }
     }
 

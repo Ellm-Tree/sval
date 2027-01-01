@@ -372,6 +372,14 @@ path = "chrome/browser/components/sval/sync-services/dropbox.svg"
 SPDX-FileCopyrightText = "Dropbox, Inc."
 SPDX-License-Identifier = "LicenseRef-third-party-logos"
 
+# Google Drive's logo, beside its name on the button that syncs through a
+# Google Drive folder, which Google's Drive branding page allows an app that
+# connects to it, unaltered but for its size. The mark is Google's trademark.
+[[annotations]]
+path = "chrome/browser/components/sval/sync-services/googledrive.svg"
+SPDX-FileCopyrightText = "Google LLC"
+SPDX-License-Identifier = "LicenseRef-third-party-logos"
+
 # Nextcloud's logo without its name, white on blue as Nextcloud's own files
 # draw it (nextcloud.com/press), beside its name on the button that syncs
 # through a Nextcloud folder. The mark is Nextcloud GmbH's trademark.

@@ -2,8 +2,10 @@
 // Copyright 2026 Ellm Tree, Inc.
 
 //! Signing in to a provider with OAuth 2 and PKCE, for the phone apps. The
-//! desktop signs in from the browser (`SvalCloudSignIn.sys.mjs`).
+//! desktop opens the page from the browser (`SvalCloudSignIn.sys.mjs`), and
+//! trades Google's code here, where the secret that takes is.
 
+use crate::google_drive::{self, Client};
 use crate::http::{agent, encoded, read_json, status_error, str_of, transport_error, Trust};
 use crate::{onedrive, RemoteError, Result};
 use sha2::{Digest, Sha256};
@@ -14,14 +16,33 @@ pub struct Provider {
     authorize: &'static str,
     token: &'static str,
     client_id: &'static str,
+    client_secret: Option<&'static str>,
     scope: &'static str,
+    /// What the page's address carries besides OAuth's own fields.
+    asks: &'static [(&'static str, &'static str)],
+}
+
+/// Google, with the registration of the platform Sval runs on.
+pub const fn google_drive(client: Client) -> Provider {
+    Provider {
+        authorize: "https://accounts.google.com/o/oauth2/v2/auth",
+        token: google_drive::TOKEN_URL,
+        client_id: client.id,
+        client_secret: client.secret,
+        scope: google_drive::SCOPE,
+        // Google gives a refresh token only to an app that asks for offline
+        // access, and again only when the user is asked again.
+        asks: &[("access_type", "offline"), ("prompt", "consent")],
+    }
 }
 
 pub const ONEDRIVE: Provider = Provider {
     authorize: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
     token: onedrive::TOKEN_URL,
     client_id: onedrive::CLIENT_ID,
+    client_secret: None,
     scope: onedrive::SCOPE,
+    asks: &[],
 };
 
 /// A sign-in begun: the page to open, the state its redirect must carry, and
@@ -69,7 +90,10 @@ pub fn begin(provider: &Provider, redirect: &str) -> Result<Begun> {
         ("state", &state),
         ("scope", provider.scope),
     ]
+    .iter()
+    .chain(provider.asks)
     .map(|(name, value)| format!("{name}={}", encoded(value).replace('/', "%2F")))
+    .collect::<Vec<_>>()
     .join("&");
     Ok(Begun {
         url: format!("{}?{query}", provider.authorize),
@@ -90,16 +114,22 @@ fn finish_at(
     code: &str,
     redirect: &str,
 ) -> Result<String> {
+    let mut form = vec![
+        ("grant_type", "authorization_code"),
+        ("code", code),
+        ("client_id", provider.client_id),
+        ("code_verifier", verifier),
+        ("redirect_uri", redirect),
+        ("scope", provider.scope),
+    ];
+    form.extend(
+        provider
+            .client_secret
+            .map(|secret| ("client_secret", secret)),
+    );
     let mut response = agent(Trust::Public)
         .post(url)
-        .send_form([
-            ("grant_type", "authorization_code"),
-            ("code", code),
-            ("client_id", provider.client_id),
-            ("code_verifier", verifier),
-            ("redirect_uri", redirect),
-            ("scope", provider.scope),
-        ])
+        .send_form(form)
         .map_err(transport_error)?;
     match response.status().as_u16() {
         200 => {}
@@ -145,6 +175,33 @@ mod tests {
         assert!(!begun.url.contains("client_secret"));
         assert!(begun.verifier.len() >= 43);
         assert_ne!(begin(&ONEDRIVE, "x").unwrap().state, begun.state);
+    }
+
+    #[test]
+    fn google_is_asked_for_a_lasting_sign_in_and_sent_the_desktops_secret() {
+        let google = google_drive(google_drive::desktop(Some("s")));
+        let begun = begin(&google, "http://127.0.0.1/sval").unwrap();
+        for part in [
+            "&access_type=offline",
+            "&prompt=consent",
+            "%2Fauth%2Fdrive.file&",
+        ] {
+            assert!(begun.url.contains(part), "{part}");
+        }
+        assert!(!begun.url.contains("client_secret"));
+        let server = Server::start(|_| Some(ok(json!({ "refresh_token": "r" }))));
+        finish_at(&server.base, &google, "v", "code", "x").unwrap();
+        finish_at(
+            &server.base,
+            &google_drive(google_drive::IOS),
+            "v",
+            "code",
+            "x",
+        )
+        .unwrap();
+        let sent = server.seen();
+        assert_eq!(sent[0].form()["client_secret"], "s");
+        assert!(!sent[1].form().contains_key("client_secret"));
     }
 
     #[test]

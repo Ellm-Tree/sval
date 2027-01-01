@@ -675,6 +675,34 @@ export const SvalSharedFolder = {
   },
 
   /**
+   * Trades the code a cloud provider's sign-in page sent back.
+   *
+   * @param {object} request
+   * @param {string} request.root The provider's root.
+   * @param {string} request.code
+   * @param {string} request.verifier The PKCE verifier the page was opened
+   *   for.
+   * @param {string} request.redirect Where the page sent Sval back.
+   * @param {number} request.deadline When the helper must have answered.
+   * @returns {Promise<object>} `{ reachable: true, refreshToken }`, or the
+   *   helper's unreachable answer.
+   */
+  signIn({ root, code, verifier, redirect, deadline }) {
+    return this._run(
+      {
+        op: "signIn",
+        root,
+        code,
+        verifier,
+        redirect,
+        auth: {},
+        requireTop: null,
+      },
+      deadline
+    );
+  },
+
+  /**
    * Queues a request for its turn at the helper.
    *
    * @param {object} request What the helper is asked to do.

@@ -99,6 +99,8 @@ art service-dropbox "$here/../../chrome/browser/components/sval/sync-services/dr
 art service-nextcloud "$here/../../chrome/browser/components/sval/sync-services/nextcloud.svg" 48
 # OneDrive's cloud, in Microsoft's own blue, at the size it has on its tile.
 art service-onedrive "$here/../../chrome/browser/components/sval/sync-services/onedrive.svg" 32
+# Google Drive's logo, which Google's branding page lets an app resize only.
+art service-googledrive "$here/../../chrome/browser/components/sval/sync-services/googledrive.svg" 32
 # The marks at the home page's size (DeviceHome.swift, WalkthroughMark),
 # the largest the app draws one.
 art mark-private "$here/../../branding/sval/content/app-icon-private-unplated.svg" 144

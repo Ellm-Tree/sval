@@ -138,6 +138,16 @@ def build_go(name, target, suffix, build_id, out):
     return built
 
 
+def google_drive_secret():
+    """The secret Google gave Sval's desktop client, which it asks for with each
+    token. Google's OAuth policies bar it from a public repository, so it is
+    read from a file outside this one, as mozconfig reads the Safe Browsing key.
+    """
+    named = os.environ.get("SVAL_GOOGLE_DRIVE_SECRET_FILE")
+    path = Path(named) if named else Path.home() / ".config/sval/google-drive-client.secret"
+    return path.read_text().strip() if path.is_file() else ""
+
+
 def build_rust(name, target, suffix, build_id, out, substs):
     args = [substs.get("CARGO") or "cargo", "build", "--release", "--locked"]
     args += ["--manifest-path", str(REPO_ROOT / "tools" / name / "Cargo.toml")]
@@ -151,6 +161,12 @@ def build_rust(name, target, suffix, build_id, out, substs):
         env["SVAL_APP_VERSION"] = substs["MOZ_APP_VERSION_DISPLAY"]
     if substs.get("RUSTC"):
         env["RUSTC"] = substs["RUSTC"]
+    if name == "sval-folder":
+        secret = google_drive_secret()
+        if secret:
+            env["SVAL_GOOGLE_DRIVE_SECRET"] = secret
+        else:
+            print("warning: no Google Drive client secret, so this build can't sign in to Google Drive")
     if target.endswith("-windows-msvc") and platform.system() != "Windows":
         linker = "CARGO_TARGET_" + target.upper().replace("-", "_") + "_LINKER"
         env[linker] = substs.get("LINKER") or ""

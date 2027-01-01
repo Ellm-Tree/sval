@@ -2533,7 +2533,7 @@ fn a_rebase_with_no_shared_version_carries_tabs_and_leaves_shared_ones_to_the_pe
     assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
     assert_eq!(report.errors[0].device, dev_b());
     assert!(!report.errors[0].own);
-    assert!(report.errors[0].reason.contains("carried over"));
+    assert_eq!(report.errors[0].code, "carried_values");
     assert!(report.errors[0].reason.contains(" 1 held differently"));
     w.profile(&mut a);
     w.rounds(&mut [&mut b, &mut a], 2);
@@ -3000,7 +3000,7 @@ fn a_rebase_with_no_shared_version_keeps_a_peers_close() {
     };
     w.profile(&mut a);
     let report = w.shared(&mut a);
-    assert!(report.errors[0].reason.contains("carried over"));
+    assert_eq!(report.errors[0].code, "carried_values");
     assert!(a.doc.node(uid(10)).is_none(), "D's close holds");
     assert!(a.doc.node(uid(30)).is_some());
 }
@@ -3091,7 +3091,7 @@ fn a_rebase_with_no_shared_version_keeps_old_stamps_and_views() {
     };
     w.profile(&mut a);
     let report = w.shared(&mut a);
-    assert!(report.errors[0].reason.contains("carried over"));
+    assert_eq!(report.errors[0].code, "carried_values");
     w.profile(&mut a);
     assert!(a.doc.node(uid(10)).is_none(), "P's close holds");
     assert!(a.doc.node(uid(11)).is_some());

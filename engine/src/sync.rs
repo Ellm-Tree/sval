@@ -93,8 +93,12 @@ pub struct FileProblem {
     /// The device the path names, so a host can say which device it cannot
     /// sync with.
     pub device: DeviceId,
-    /// What went wrong, worded for a person.
+    /// What went wrong, worded for a person. It can quote what the file
+    /// holds, so a log takes `code`.
     pub reason: String,
+    /// The stable name of what went wrong: [`Error::code`], or
+    /// `wrong_writer` for a file that says another device wrote it.
+    pub code: &'static str,
 }
 
 /// A file being read in one [`sync_remembering`] pass.
@@ -113,12 +117,17 @@ struct Source<'a> {
 }
 
 impl Source<'_> {
-    fn problem(self, reason: impl std::fmt::Display) -> FileProblem {
+    fn problem(self, err: Error) -> FileProblem {
+        self.told(err.code(), &err)
+    }
+
+    fn told(self, code: &'static str, reason: impl std::fmt::Display) -> FileProblem {
         FileProblem {
             path: self.path.to_string(),
             own: self.own,
             device: self.device,
             reason: reason.to_string(),
+            code,
         }
     }
 }
@@ -150,10 +159,13 @@ fn read_document(json: &str, source: Source, report: &mut SyncReport) -> Option<
 fn written_by_its_path(remote: &Document, source: Source, report: &mut SyncReport) -> bool {
     match remote.written_by {
         Some(writer) if writer != source.device => {
-            report.errors.push(source.problem(format_args!(
-                "says device {writer} wrote it, but it is device {}'s file",
-                source.device
-            )));
+            report.errors.push(source.told(
+                "wrong_writer",
+                format_args!(
+                    "says device {writer} wrote it, but it is device {}'s file",
+                    source.device
+                ),
+            ));
             false
         }
         _ => true,

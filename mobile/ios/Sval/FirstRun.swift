@@ -317,6 +317,7 @@ private struct FolderSteps: View {
                     option(.serviceSymbol("icloud.fill"), title: "iCloud Drive") { picking = true }
                     option(.logo("service-dropbox"), title: "Dropbox") { step = .cloud(.dropbox) }
                     option(.serviceGlyph("service-onedrive"), title: "OneDrive") { step = .cloud(.oneDrive) }
+                    option(.serviceGlyph("service-googledrive"), title: "Google Drive") { step = .cloud(.googleDrive) }
                     option(.logo("service-nextcloud"), title: "Nextcloud") { step = .webDav(.nextcloud) }
                     option(.symbol("server.rack"), title: "SMB share") { step = .server }
                     option(.symbol("externaldrive"), title: "WebDAV server") { step = .webDav(.webDav) }
@@ -336,8 +337,8 @@ private struct FolderSteps: View {
     /// A folder choice's tile: a service's logo that is a tile of its own,
     /// as Dropbox's tab is, or for a service that publishes no logo for
     /// apps, a symbol in the system blue on white. A logo with no tile of
-    /// its own, as OneDrive's cloud, is on white too. Any other choice is a
-    /// symbol on Sval's gradient.
+    /// its own, as OneDrive's and Google Drive's, is on white too. Any other
+    /// choice is a symbol on Sval's gradient.
     private enum OptionTile {
         case logo(String)
         case serviceSymbol(String)
@@ -723,7 +724,9 @@ private struct CloudStep: View {
 
     var body: some View {
         if let browser, let token {
-            FolderChooser(title: "Choose a \(account.name) folder", top: [account.name], browser: browser, onBack: onBack) { path in
+            FolderChooser(title: "Choose a \(account.name) folder", top: [account.name], browser: browser,
+                          noneAtTop: account == .googleDrive ? "No folders yet. \(account.access)" : "No folders",
+                          onBack: onBack) { path in
                 await model.connect(account, root: path, token: token)
             }
         } else {
@@ -734,7 +737,7 @@ private struct CloudStep: View {
     private var signIn: some View {
         VStack(alignment: .leading, spacing: FirstRunStyle.stack) {
             FirstRunStyle.title("Sign in to \(account.name)")
-            FirstRunStyle.stepLead("\(account.name) asks for access to all your files, but Sval only uses the folder you pick next.")
+            FirstRunStyle.stepLead(account.access)
             if let failure {
                 WarningBox(title: failure.userMessage(or: "Sval couldn't sign in to \(account.name). Try again."), detail: "")
             }
@@ -787,6 +790,8 @@ private struct FolderChooser: View {
     /// Where the browser's root is, as the line over the list names it.
     let top: [String]
     let browser: any FolderBrowser
+    /// What the list says when the root holds no folder.
+    var noneAtTop = "No folders"
     let onBack: () -> Void
     /// Connects to the folder at a path, and says why it couldn't.
     let choose: (String) async -> Error?
@@ -886,7 +891,8 @@ private struct FolderChooser: View {
                     .contentShape(.rect)
             }
         } else if folders.isEmpty {
-            line("No folders")
+            line(path.isEmpty ? noneAtTop : "No folders")
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: RowMetrics.chooser)
         }
         ForEach(folders, id: \.self) { folder in
@@ -1290,9 +1296,10 @@ private struct ArrivalStep: View {
 
     var body: some View {
         let workspaces = model.workspaces.filter { $0.agent == nil }
-        // Until the first pass after a join ends, the list holds only what
-        // this device had. A folder this device starts in holds no others.
-        let looking = model.lastSynced == nil && !model.starting
+        // Until the first pass after a join ends, the model holds only this
+        // device's own Workspace, which alone would read as the whole list.
+        // A folder this device starts in holds no others.
+        let loading = workspaces.isEmpty || model.lastSynced == nil && !model.starting
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 BackButton { model.leaveArrival() }
@@ -1303,27 +1310,24 @@ private struct ArrivalStep: View {
             FirstRunStyle.title("Your Workspaces", size: 40)
             FirstRunStyle.stepLead("Each device keeps its tabs in a Workspace named after the device.")
                 .padding(.bottom, 12)
-            if workspaces.isEmpty {
-                ProgressView().tint(FirstRunStyle.cyan).frame(maxWidth: .infinity)
-            } else {
-                List {
-                    Section {
+            List {
+                Section {
+                    if loading {
+                        HStack(spacing: Space.rowGap) {
+                            ProgressView().tint(FirstRunStyle.cyan).frame(width: Tile.heading)
+                            FirstRunStyle.lead("Loading your Workspaces…")
+                        }
+                        .frame(minHeight: RowMetrics.chooser)
+                    } else {
                         ForEach(workspaces, id: \.id) { workspace in
                             row(workspace)
                         }
-                        if looking {
-                            HStack(spacing: Space.rowGap) {
-                                ProgressView().tint(FirstRunStyle.cyan).frame(width: Tile.heading)
-                                FirstRunStyle.lead("Looking for your other Workspaces…")
-                            }
-                            .frame(minHeight: RowMetrics.chooser)
-                        }
                     }
-                    .listRowBackground(FirstRunStyle.field)
                 }
-                .scrollContentBackground(.hidden)
-                    .scrollEdgeFade()
+                .listRowBackground(FirstRunStyle.field)
             }
+            .scrollContentBackground(.hidden)
+            .scrollEdgeFade()
             Spacer()
             if model.offeringDirect {
                 VStack(alignment: .leading, spacing: Space.lines) {

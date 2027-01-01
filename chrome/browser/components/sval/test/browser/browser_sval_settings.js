@@ -555,6 +555,43 @@ add_task(async function a_onedrive_folder_is_browsed_as_a_dropbox_one_is() {
   byId("sval-cloud-cancel").click();
 });
 
+add_task(async function an_empty_google_drive_says_what_sval_can_see() {
+  await panelOnAFolder("googledrive");
+  const listed = stubDropbox({
+    signIn: async () => "token",
+    list: () => ({
+      reachable: true,
+      folders: listed.at(-1).root === "googledrive:/" ? made() : [],
+    }),
+  });
+  const made = () => listed.made.map(({ path }) => path);
+  const ui = await openSvalSettings();
+  const byId = id => ui.page.document.getElementById(id);
+  const says = () => byId("sval-cloud-message").textContent;
+  byId("sval-storage-googledrive").click();
+  await TestUtils.waitForCondition(
+    () => byId("sval-cloud-dialog").open && !byId("sval-cloud-use").disabled,
+    "Google Drive's folders are listed"
+  );
+  Assert.ok(says().includes("Google Drive"), "the empty list says why");
+  byId("sval-cloud-new").click();
+  byId("sval-cloud-new-name").value = "Tabs";
+  byId("sval-cloud-new-create").click();
+  await TestUtils.waitForCondition(
+    () => ui.page.document.querySelector(".sval-cloud-folder"),
+    "the new folder is listed"
+  );
+  ui.page.document.querySelector(".sval-cloud-folder").click();
+  await TestUtils.waitForCondition(
+    () =>
+      byId("sval-cloud-place").dataset.folder === "Tabs" &&
+      !byId("sval-cloud-use").disabled,
+    "the new folder opens"
+  );
+  Assert.ok(!says().includes("Google Drive"), "a folder in it is just empty");
+  byId("sval-cloud-cancel").click();
+});
+
 /**
  * Stands in for Dropbox for one task: `signIn` replaces the sign-in, and
  * `list` answers the browser's listings. Every other helper request finds

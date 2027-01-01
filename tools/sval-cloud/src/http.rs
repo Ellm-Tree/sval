@@ -94,7 +94,9 @@ fn refusal(response: &mut Response) -> String {
     };
     let error = body.get("error").unwrap_or(&Value::Null);
     let inner = error.get("innerError").and_then(|inner| inner.get("code"));
-    for code in [Some(error), error.get("code"), inner] {
+    // Google's code is the status again, and its word is the reason.
+    let reason = error.pointer("/errors/0/reason");
+    for code in [Some(error), error.get("code"), inner, reason] {
         let code = code.and_then(Value::as_str).unwrap_or("");
         let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
         if !code.is_empty() && code.len() <= 60 && code.chars().all(is_word) {
@@ -313,7 +315,20 @@ impl Contact {
     /// later call back until then.
     pub fn refused(&self, response: &mut Response) -> RemoteError {
         let status = response.status().as_u16();
-        self.note(refusal(response));
+        let said = refusal(response);
+        // Google answers 403, its status for a refused access, for these too
+        // ("Resolve errors").
+        let google = match said.split_once(' ') {
+            Some(("403", "rateLimitExceeded" | "userRateLimitExceeded")) => {
+                Some(RemoteError::Unreachable)
+            }
+            Some(("403", "storageQuotaExceeded")) => Some(RemoteError::Other),
+            _ => None,
+        };
+        self.note(said);
+        if let Some(err) = google {
+            return err;
+        }
         if matches!(status, 429 | 503) {
             let wait = response
                 .headers()

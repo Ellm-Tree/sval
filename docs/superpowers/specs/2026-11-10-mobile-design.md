@@ -224,10 +224,10 @@ folder picker.
     `dropbox-sdk` (Apache-2.0). It contacts `www.dropbox.com` to sign in, and
     `api.dropboxapi.com`, `content.dropboxapi.com` and
     `notify.dropboxapi.com` to sync.
-  - **Google Drive:** the narrow `drive.file` scope can't see files the
-    desktop's Drive client wrote, so the client needs the full Drive scope.
-    That is a restricted scope, which needs Google's yearly security
-    assessment before it can ship.
+  - **Google Drive:** Sval asks for the narrow `drive.file` scope, which can't
+    see files that Google's desktop app uploaded. So every device reaches the
+    folder through Sval's own connector
+    (`2026-12-26-cloud-connectors-design.md` §7.1).
   - **OneDrive:** the app folder (`approot`) is synced to the desktop.
   - **iCloud Drive:** no API exists. An Android user syncing through iCloud
     can't use Sval on Android.

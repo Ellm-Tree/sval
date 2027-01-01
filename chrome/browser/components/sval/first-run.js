@@ -243,6 +243,7 @@ const STRINGS = Object.freeze({
     creating: name => firstRunText("first-run-cloud-creating", { name }),
     settingUp: name => firstRunText("first-run-cloud-setting-up", { name }),
     empty: firstRunText("first-run-cloud-empty"),
+    emptyGoogleDrive: firstRunText("first-run-cloud-empty-googledrive"),
     signInFailed: name =>
       firstRunText("first-run-cloud-sign-in-failed", { name }),
     notKept: name => firstRunText("first-run-cloud-not-kept", { name }),
@@ -2942,6 +2943,9 @@ const SvalFirstRunPage = {
       case "sval-fr-connect-onedrive":
         this._chooseCloud("onedrive");
         break;
+      case "sval-fr-connect-googledrive":
+        this._chooseCloud("googledrive");
+        break;
       case "sval-fr-connect-webdav":
         this._openWebDav("webdav");
         break;
@@ -3876,6 +3880,18 @@ const SvalFirstRunPage = {
   },
 
   /**
+   * What the folder list says while it holds none, for `_cloudSays`.
+   *
+   * @returns {string[]}
+   */
+  _cloudEmpty() {
+    const { service, folder } = this._cloud;
+    const atTop = service === "googledrive" && !folder;
+    const { empty, emptyGoogleDrive } = STRINGS.cloud;
+    return ["empty", atTop ? emptyGoogleDrive : empty];
+  },
+
+  /**
    * Signs in to a cloud provider in a page of its own (`SvalCloudSignIn`).
    * A sign-in the user gave up says nothing.
    *
@@ -3966,7 +3982,7 @@ const SvalFirstRunPage = {
       this._cloudSays(problem, text);
       return;
     }
-    this._cloudSays(...(answer.folders.length ? [""] : ["empty", words.empty]));
+    this._cloudSays(...(answer.folders.length ? [""] : this._cloudEmpty()));
     for (const name of answer.folders) {
       const open = htmlElement(document, "button", {
         attrs: {
@@ -4048,7 +4064,7 @@ const SvalFirstRunPage = {
     }
     if (problem) {
       const some = panel.querySelector(".sval-fr-cloud-folder");
-      this._cloudSays(...(some ? [""] : ["empty", STRINGS.cloud.empty]));
+      this._cloudSays(...(some ? [""] : this._cloudEmpty()));
       form.hidden = false;
       form.dataset.problem = problem.problem;
       form.querySelector(".sval-fr-cloud-new-problem").textContent =

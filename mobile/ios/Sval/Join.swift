@@ -54,6 +54,7 @@ enum Join {
         let now = Date.now.timeIntervalSince1970 * 1000
         var tried = false
         var expired: [Data] = []
+        let folder = folder.beginPass()
         let files = try folder.files(pairDir)
         let offers = files.filter { $0.size <= offerMaxBytes }
             .sorted { $0.modifiedMs > $1.modifiedMs }

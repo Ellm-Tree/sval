@@ -25,6 +25,9 @@
 #   SVAL_RELEASE_VERSION       the version a tag names, or 0.0.0
 #   SVAL_BUILD_NUMBER          tells apart two .deb/.rpm builds of one version
 #   SVAL_SAFEBROWSING_KEYFILE  Sval's Safe Browsing key, built in
+#   SVAL_GOOGLE_DRIVE_SECRET_FILE
+#                              the secret Google gave Sval's desktop client,
+#                              built into sval-folder
 #   SVAL_PGO_PROFRAW           win64's raw PGO profiles and jar log, as
 #                              scripts/release-build.sh is given them
 #
@@ -50,6 +53,7 @@ case "$PLATFORM" in
 esac
 : "${SVAL_RELEASE_VERSION:?}" "${SVAL_BUILD_NUMBER:?}"
 [[ -s "${SVAL_SAFEBROWSING_KEYFILE:?a release needs Sval\'s Safe Browsing key}" ]]
+[[ -s "${SVAL_GOOGLE_DRIVE_SECRET_FILE:?a release needs Sval\'s Google Drive client secret}" ]]
 
 export SVAL_MODE=gecko SVAL_TARGET="$target" SVAL_SKIP_BOOTSTRAP=1
 export MOZ_SIMPLE_PACKAGE_NAME=target

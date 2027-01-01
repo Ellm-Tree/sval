@@ -8,9 +8,10 @@ import Foundation
 /// Dropbox or OneDrive (mobile spec §8.1).
 /// Paths are relative to it, as the engine names them (`sval/ws/...`).
 protocol SharedFolder: Sendable {
-    /// Called as each pass begins, off the main actor, before any other
-    /// call. A folder that can ask its provider what changed does it here.
-    func beginPass()
+    /// The folder for one pass, or another run of calls, to use and then let
+    /// go. Off the main actor: a cloud folder asks its provider what changed
+    /// here, once for the whole run. Outside one, each call asks.
+    func beginPass() -> SharedFolder
     /// The entries directly in `directory`. A directory that does not exist
     /// holds none.
     func list(_ directory: String) throws -> [String]
@@ -30,7 +31,7 @@ protocol SharedFolder: Sendable {
 }
 
 extension SharedFolder {
-    func beginPass() {}
+    func beginPass() -> SharedFolder { self }
 }
 
 extension Folder: SharedFolder {}
@@ -315,11 +316,21 @@ enum OneDriveApp {
     static let redirect = "\(scheme)://auth"
 }
 
+/// How Sval signs in to Google Drive.
+enum GoogleDriveApp {
+    /// Google's form of an iPhone app's redirect, from the app's client id
+    /// (`google_drive::IOS` in `tools/sval-cloud`). The sign-in sheet catches
+    /// it, so no other app is asked to open it.
+    static let scheme = "com.googleusercontent.apps.929884126485-dhinebsbuk0ed5r4vt7r155cng17l7d1"
+    static let redirect = "\(scheme):/signed-in"
+}
+
 extension CloudService {
     /// What the provider goes by.
     var name: String {
         switch self {
         case .oneDrive: "OneDrive"
+        case .googleDrive: "Google Drive"
         case .nextcloud: "Nextcloud"
         case .webDav: "WebDAV"
         }
@@ -329,13 +340,14 @@ extension CloudService {
     var key: String {
         switch self {
         case .oneDrive: "onedrive"
+        case .googleDrive: "googledrive"
         case .nextcloud: "nextcloud"
         case .webDav: "webdav"
         }
     }
 
     init?(key: String) {
-        guard let service = [Self.oneDrive, .nextcloud, .webDav].first(where: { $0.key == key }) else { return nil }
+        guard let service = [Self.oneDrive, .googleDrive, .nextcloud, .webDav].first(where: { $0.key == key }) else { return nil }
         self = service
     }
 }
@@ -391,8 +403,8 @@ enum WebDavSettings {
 struct CloudShared: SharedFolder {
     let folder: CloudFolder
 
-    func beginPass() {
-        folder.beginPass()
+    func beginPass() -> SharedFolder {
+        CloudShared(folder: folder.beginPass())
     }
 
     func list(_ directory: String) throws -> [String] {
@@ -471,6 +483,7 @@ enum CloudSettings {
         UserDefaults.standard.removeObject(forKey: key)
         UserDefaults.standard.removeObject(forKey: savedKey)
         Secrets.keychain.forgetCloudToken(for: .oneDrive)
+        Secrets.keychain.forgetCloudToken(for: .googleDrive)
     }
 }
 
@@ -483,12 +496,23 @@ extension CloudWatcher: ChangeWait {
 
 /// A provider Sval signs in to from first run, then lists the folders of.
 enum CloudAccount {
-    case dropbox, oneDrive
+    case dropbox, oneDrive, googleDrive
+
+    /// What the sign-in page is about to ask for.
+    var access: String {
+        switch self {
+        case .dropbox, .oneDrive:
+            "\(name) asks for access to all your files, but Sval only uses the folder you pick next."
+        case .googleDrive:
+            "Sval can only see the folders it makes in your Google Drive."
+        }
+    }
 
     var name: String {
         switch self {
         case .dropbox: "Dropbox"
         case .oneDrive: CloudService.oneDrive.name
+        case .googleDrive: CloudService.googleDrive.name
         }
     }
 
@@ -496,6 +520,7 @@ enum CloudAccount {
         switch self {
         case .dropbox: DropboxApp.scheme
         case .oneDrive: OneDriveApp.scheme
+        case .googleDrive: GoogleDriveApp.scheme
         }
     }
 
@@ -509,6 +534,9 @@ enum CloudAccount {
         case .oneDrive:
             let begun = try cloudSignIn(service: .oneDrive, redirect: OneDriveApp.redirect)
             return (begun.url, begun.verifier, begun.state)
+        case .googleDrive:
+            let begun = try cloudSignIn(service: .googleDrive, redirect: GoogleDriveApp.redirect)
+            return (begun.url, begun.verifier, begun.state)
         }
     }
 
@@ -519,6 +547,8 @@ enum CloudAccount {
             try dropboxFinishSignIn(appKey: DropboxApp.key, verifier: verifier, code: code, redirect: DropboxApp.redirect)
         case .oneDrive:
             try cloudFinishSignIn(service: .oneDrive, verifier: verifier, code: code, redirect: OneDriveApp.redirect)
+        case .googleDrive:
+            try cloudFinishSignIn(service: .googleDrive, verifier: verifier, code: code, redirect: GoogleDriveApp.redirect)
         }
     }
 
@@ -527,6 +557,7 @@ enum CloudAccount {
         switch self {
         case .dropbox: try DropboxFolder.connect(appKey: DropboxApp.key, refreshToken: token, root: "")
         case .oneDrive: try CloudFolder.connect(service: .oneDrive, refreshToken: token, root: "")
+        case .googleDrive: try CloudFolder.connect(service: .googleDrive, refreshToken: token, root: "")
         }
     }
 }

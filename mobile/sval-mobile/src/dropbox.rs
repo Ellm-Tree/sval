@@ -248,7 +248,8 @@ impl DropboxFolder {
 
     pub fn read(&self, path: String) -> Result<Vec<u8>, ConnectorError> {
         let key = self.full(&path).to_lowercase();
-        let listed = lock(&self.listed).get(&key).cloned();
+        // Taken, so that a later read with no listing before it downloads.
+        let listed = lock(&self.listed).remove(&key);
         if let Some(rev) = listed {
             if let Some((kept, bytes)) = lock(&READ).get(&key)
                 && *kept == rev

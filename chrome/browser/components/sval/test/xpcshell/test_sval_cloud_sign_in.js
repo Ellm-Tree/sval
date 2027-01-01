@@ -12,6 +12,9 @@ const { SvalCloudSignIn, PROVIDERS, authorizeURL, challengeFor } =
   ChromeUtils.importESModule(
     "moz-src:///browser/components/sval/SvalCloudSignIn.sys.mjs"
   );
+const { SvalSharedFolder } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs"
+);
 const { within, waitForCondition } = ChromeUtils.importESModule(
   "resource://testing-common/SvalTestWait.sys.mjs"
 );
@@ -249,6 +252,52 @@ add_task(function onedrives_page_asks_for_the_users_files() {
     state: "s",
     scope: "Files.ReadWrite offline_access",
   });
+});
+
+add_task(async function the_helper_trades_googles_code() {
+  const opened = fakePage();
+  const asked = [];
+  const real = SvalSharedFolder.signIn;
+  registerCleanupFunction(() => (SvalSharedFolder.signIn = real));
+  let answer = { reachable: true, refreshToken: "refresh" };
+  SvalSharedFolder.signIn = async request => {
+    asked.push(request);
+    return answer;
+  };
+  SvalCloudSignIn._fetch = () => Assert.ok(false, "Sval asks Google nothing");
+  const signIn = async () => {
+    const signedIn = SvalCloudSignIn.signIn("googledrive");
+    signedIn.catch(() => {});
+    const count = asked.length + 1;
+    await waitForCondition(() => opened.length === count, "the page opens");
+    const url = new URL(opened.at(-1).url);
+    const state = url.searchParams.get("state");
+    const query = new URLSearchParams({ code: "c1", state });
+    SvalCloudSignIn.claimRedirect(
+      Services.io.newURI(`${PROVIDERS.googledrive.redirect}?${query}`)
+    );
+    return { url, signedIn };
+  };
+
+  const { url, signedIn } = await signIn();
+  Assert.equal(await within(signedIn, WAIT_MS, "the token"), "refresh");
+  Assert.equal(url.origin, "https://accounts.google.com");
+  const wanted = Object.fromEntries(url.searchParams);
+  Assert.equal(wanted.scope, "https://www.googleapis.com/auth/drive.file");
+  Assert.equal(wanted.access_type, "offline");
+  Assert.ok(!("client_secret" in wanted), "the page is sent no secret");
+  Assert.equal(asked[0].root, "googledrive:/");
+  Assert.equal(asked[0].code, "c1");
+  Assert.equal(asked[0].redirect, wanted.redirect_uri);
+  Assert.equal(
+    await challengeFor(asked[0].verifier),
+    wanted.code_challenge,
+    "with the verifier the page was opened for"
+  );
+
+  answer = { reachable: false, reason: "io-error", error: "SignInError" };
+  const refused = await signIn();
+  await Assert.rejects(refused.signedIn, /googledrive refused.*SignInError/);
 });
 
 /**

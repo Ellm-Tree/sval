@@ -438,6 +438,7 @@
           return this.chooseServerFolder();
         case "choose:dropbox":
         case "choose:onedrive":
+        case "choose:googledrive":
           this._els.locationDialog.close();
           return this.chooseCloudFolder(command.slice("choose:".length));
         case "choose:webdav":
@@ -1298,8 +1299,16 @@
      * @param {number} count How many there are.
      */
     _cloudListed(count) {
+      if (count) {
+        this._cloudSays("list");
+        return;
+      }
+      const { service, folder } = this._cloud;
       this._cloudSays(
-        ...(count ? ["list"] : ["empty", text("settings-sync-browser-empty")])
+        "empty",
+        service === "googledrive" && !folder
+          ? text("settings-sync-browser-empty-googledrive")
+          : text("settings-sync-browser-empty")
       );
     },
 

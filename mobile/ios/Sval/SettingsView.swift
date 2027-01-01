@@ -105,7 +105,7 @@ struct SettingsView: View {
                     if !syncProblem { syncSection }
                     directSection
                 } else {
-                    SheetSection("Sync", footnote: "Your devices share your Workspaces through one folder in iCloud Drive, Dropbox, OneDrive, or Nextcloud, or on an SMB or WebDAV server.") {
+                    SheetSection("Sync", footnote: "Your devices share your Workspaces through one folder in iCloud Drive, Dropbox, OneDrive, Google Drive, or Nextcloud, or on an SMB or WebDAV server.") {
                         Button("Set Up Sync…") {
                             model.setUpRequested = true
                             done()

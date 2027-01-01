@@ -2454,6 +2454,10 @@ connectors spec §6). Graph sends each file's download to an address on another
 of Microsoft's hosts: `my.microsoftpersonalcontent.com` or `*.files.1drv.com`
 for a personal account, and `*.sharepoint.com` for a work or school one.
 
+**Google Drive's hosts**, `accounts.google.com`, `oauth2.googleapis.com` and
+`www.googleapis.com`, are contacted only when the user keeps the shared folder
+in Google Drive (cloud connectors spec §7).
+
 
 ## 11. Mobile (v2 fast-follow, designed for now)
 

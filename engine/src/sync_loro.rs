@@ -271,6 +271,7 @@ pub(crate) fn pass<S: StorageProvider>(
         own,
         device,
         reason: err.to_string(),
+        code: err.code(),
     };
 
     let peer = session_peer(copies)?;
@@ -412,6 +413,7 @@ fn run<S: StorageProvider>(
                 own: true,
                 device,
                 reason: err.to_string(),
+                code: err.code(),
             });
             report.refused_write = true;
         } else {
@@ -795,6 +797,7 @@ fn gather<S: StorageProvider>(
         own: writer == device,
         device: writer,
         reason: err.to_string(),
+        code: err.code(),
     };
     let now = copies.timer_now;
     let mut files = Vec::new();
@@ -1072,6 +1075,7 @@ fn import_peers<S: StorageProvider>(
             own: false,
             device: writer,
             reason: err.to_string(),
+            code: err.code(),
         };
         let held = remembered.remove(&path);
         let sealed = match store.read(&path) {
@@ -1139,6 +1143,7 @@ fn import_peers<S: StorageProvider>(
                          carried over, and {left} held differently by both kept \
                          the other device's values"
                     ),
+                    code: "carried_values",
                 });
             }
             copies.peer = Some(peer);
@@ -1186,11 +1191,12 @@ fn import_peers<S: StorageProvider>(
         report.merged += kept.len();
         files.peers.extend(kept);
         for ((path, writer, sealed, _), outcome) in fresh.into_iter().zip(outcomes) {
-            let problem = |reason: String| FileProblem {
+            let problem = |code: &'static str, reason: String| FileProblem {
                 path: path.clone(),
                 own: false,
                 device: writer,
                 reason,
+                code,
             };
             match outcome {
                 Ok(()) => {
@@ -1200,6 +1206,7 @@ fn import_peers<S: StorageProvider>(
                 // The entry it had stays, so the next pass reads it again.
                 Err(LoroError::ImportUpdatesThatDependsOnOutdatedVersion) => {
                     report.errors.push(problem(
+                        "waits_for_rebase",
                         "holds changes made beside this device's trimmed \
                          history: it imports once its device rebases"
                             .to_string(),
@@ -1207,7 +1214,7 @@ fn import_peers<S: StorageProvider>(
                 }
                 Err(err) => {
                     let err = Error::from(err);
-                    record(report, problem(err.to_string()), &err);
+                    record(report, problem(err.code(), err.to_string()), &err);
                 }
             }
         }

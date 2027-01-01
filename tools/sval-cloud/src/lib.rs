@@ -10,6 +10,7 @@
 
 pub mod cached;
 pub mod dropbox;
+pub mod google_drive;
 mod http;
 pub mod nextcloud;
 pub mod onedrive;

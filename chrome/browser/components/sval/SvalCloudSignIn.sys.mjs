@@ -4,8 +4,10 @@
 /**
  * Signing in to a cloud provider, for a shared folder kept with it (desktop
  * connectors spec §3, cloud connectors spec §2.4). Sval signs in with OAuth 2
- * and PKCE, so it holds no secret, and asks for a refresh token, which the
- * helper turns into access tokens (`Account` in `tools/sval-cloud/src/http.rs`).
+ * and PKCE, and asks for a refresh token, which the helper turns into access
+ * tokens (`Account` in `tools/sval-cloud/src/http.rs`). Google alone also
+ * wants a secret, which only the helper's build is given, so the helper trades
+ * its code.
  *
  * The provider's page opens in a Peek. Once the user allows Sval, the
  * provider sends the page to its `redirect`, an address nothing answers. A
@@ -28,6 +30,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalTabBrowser: "moz-src:///browser/components/sval/SvalTabBrowser.sys.mjs",
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalPeek: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
+  SvalSharedFolder:
+    "moz-src:///browser/components/sval/SvalSharedFolder.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -35,8 +39,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const DROPBOX_KEY = "94ncbej3k9vjzo7";
 
 /**
- * Each provider: its name, the address of its sign-in page and of its token
- * endpoint, Sval's app there, where it sends a sign-in back, the hosts its
+ * Each provider: what an error calls it, the address of its sign-in page and of its token
+ * endpoint (null for the one whose codes the helper trades), Sval's app there, where it sends a sign-in back, the hosts its
  * page's loads are told apart by in the log, and what its two requests carry
  * besides OAuth's own fields. The ids are public, and each is the connector's
  * in `tools/sval-cloud`.
@@ -65,7 +69,26 @@ export const PROVIDERS = Object.freeze({
     authorizeFields: { scope: "Files.ReadWrite offline_access" },
     tokenFields: { scope: "Files.ReadWrite offline_access" },
   },
+  googledrive: {
+    authorize: "https://accounts.google.com/o/oauth2/v2/auth",
+    token: null,
+    clientId:
+      "929884126485-jalol67uc8qa374jujdl6ge8l3vvrevl.apps.googleusercontent.com",
+    redirect: "http://127.0.0.1/sval/signed-in",
+    hosts: /(^|\.)google\.com$/,
+    // Google gives a refresh token only to an app that asks for offline
+    // access, and again only when the user is asked again.
+    authorizeFields: {
+      scope: "https://www.googleapis.com/auth/drive.file",
+      access_type: "offline",
+      prompt: "consent",
+    },
+    tokenFields: {},
+  },
 });
+
+/** How long the helper may take to trade a code. */
+const REDEEM_MS = 20_000;
 
 /** How often a Nextcloud is asked whether the user has allowed Sval. */
 const NEXTCLOUD_POLL_MS = 2000;
@@ -560,7 +583,9 @@ export const SvalCloudSignIn = {
       lazy.SvalLog.info("sign-in: page opened");
     });
     lazy.SvalLog.info("sign-in: the provider sent Sval back with a code");
-    return this._redeem(provider, code, verifier);
+    return provider.token
+      ? this._redeem(provider, code, verifier)
+      : this._redeemInHelper(service, code, verifier);
   },
 
   /**
@@ -596,6 +621,32 @@ export const SvalCloudSignIn = {
     const token = (await response.json())?.refresh_token;
     if (typeof token !== "string" || !token) {
       throw new Error(`${provider.name} gave no refresh token`);
+    }
+    return token;
+  },
+
+  /**
+   * Has the helper trade a sign-in's code for a refresh token.
+   *
+   * @param {string} service A key of `PROVIDERS`.
+   * @param {string} code
+   * @param {string} verifier
+   * @returns {Promise<string>}
+   */
+  async _redeemInHelper(service, code, verifier) {
+    const { redirect } = PROVIDERS[service];
+    const answer = await lazy.SvalSharedFolder.signIn({
+      root: `${service}:/`,
+      code,
+      verifier,
+      redirect,
+      deadline: Date.now() + REDEEM_MS,
+    });
+    const token = answer.refreshToken;
+    if (!answer.reachable || typeof token !== "string" || !token) {
+      throw new Error(
+        `${service} refused the sign-in: ${answer.error ?? answer.reason}`
+      );
     }
     return token;
   },

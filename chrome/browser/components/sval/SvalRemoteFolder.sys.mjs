@@ -5,10 +5,11 @@
  * A shared folder Sval reaches over the network itself, with no help from
  * the operating system: a folder on an SMB share or with a cloud provider
  * (desktop connectors spec §2, cloud connectors spec §4). The chosen folder is
- * kept as a root string the helper reads (`Location` in `tools/sval-folder/src/remote/mod.rs`):
- * `smb://[user@]host[:port]/share/folder...`, `dropbox:/folder...`,
- * `onedrive:/folder...`, `webdav://[user@]host[:port]/folder...` or
- * `nextcloud://` in the same form, each segment percent-encoded.
+ * kept as a root string the helper reads (`Location` in
+ * `tools/sval-folder/src/remote/mod.rs`): `smb://[user@]host[:port]/share/folder...`,
+ * `dropbox:/folder...`, `onedrive:/folder...`, `googledrive:/folder...`,
+ * `webdav://[user@]host[:port]/folder...` or `nextcloud://` in the same form,
+ * each segment percent-encoded.
  *
  * **The password or token is kept with the sync key** (`SvalSecretStore`), never in
  * the root or the settings file, and goes to the helper in each request's
@@ -50,6 +51,9 @@ const NEXTCLOUD_FILES = /^(?:.*\/)?remote\.php\/dav\/files\/[^/]+(?=\/|$)/;
 export const CLOUDS = Object.freeze({
   dropbox: "Dropbox",
   onedrive: "OneDrive",
+  get googledrive() {
+    return text("first-run-google-drive-name");
+  },
 });
 
 /**

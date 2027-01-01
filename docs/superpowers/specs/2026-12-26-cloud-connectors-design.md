@@ -12,13 +12,13 @@ Sval reaches a folder on an SMB share or in Dropbox by itself. This adds three
 more places, built and shipped in this order:
 
 1. **OneDrive**, designed in full here (§3 to §6).
-2. **Google Drive** (§7), once Google has answered the questions in §7.1.
+2. **Google Drive** (§7).
 3. **WebDAV** (§8), which covers Nextcloud, ownCloud and many NASes.
 
 Each works on the desktop, the iPhone and Android. The engine, the sync passes
 and the files in the folder don't change. A folder that one device reaches
 through a provider's API and another through that provider's desktop app is
-the same folder.
+the same folder, except in Google Drive (§7.1).
 
 Statements marked **(check)** come from no document that settles them. §9's
 first step tests each against a real account before code depends on it.
@@ -269,21 +269,37 @@ branch.
 
 ## 7. Google Drive
 
-### 7.1 Before any code
+### 7.1 The permission
 
-Google has to answer three things, and any could stop this phase:
+Sval asks for `drive.file` alone. It reaches the files Sval made and the ones
+the user hands to Sval, and nothing else in their Drive. Google classes it as
+non-sensitive, so the restricted-scope review and the yearly security
+assessment don't apply. The full `drive` scope is out: Google allows it only
+for certain kinds of app, and bans using it for "Backup of user or app content
+from a developer's app or project to Drive".
 
-1. **Does Sval qualify?** Sval needs the full `drive` scope, because the narrow
-   `drive.file` can't see files Drive's desktop app wrote. Google allows the
-   full scope only for certain kinds of app. "Backup and sync" is the closest,
-   and it's described as syncing the user's Drive files, which Sval doesn't
-   quite do.
-2. **Is the yearly security assessment needed?** Google ties it to apps that
-   access data "from or through a third-party server", and Sval has none.
-   Mobile spec §8.1 says it's required, and changes if Google says otherwise.
-3. **Is a Peek an acceptable sign-in page?** Google bans sign-in inside an
-   "embedded user-agent" the developer controls. Sval is a full browser, but
-   that's Google's call.
+What follows from it:
+
+- **Sval makes the folder.** The list shows the folders Sval made, on any
+  device, and New Folder makes another. Google's own picker can hand over an
+  existing folder, and Sval can then write there, but the files already in it
+  stay hidden. A folder that Google's desktop app syncs for another device
+  would look empty and start a second, separate sync, so Sval doesn't offer
+  the picker.
+- **Every device goes through Sval's connector.** Sval can't see files that
+  Google's desktop app uploaded, so a device can't share the folder by
+  syncing through that app's copy of it.
+
+Tested on 2026-12-31 against a Google Workspace account, with a desktop and an
+iOS client id from one Google Cloud project: each lists, reads and removes the
+files the other made, and the desktop reads what the iPhone replaced.
+
+`drive.item`, which the Cloud console describes as specific folders "including
+their contents", would lift both limits. Google grants it, but on that date the
+Drive API refused every call made with it, and no Google document mentioned it.
+
+Google refuses sign-in inside an "embedded user-agent" the developer controls.
+On 2026-12-31 its sign-in page worked in a Peek on a Mac.
 
 ### 7.2 What differs from OneDrive
 
@@ -292,11 +308,20 @@ Google has to answer three things, and any could stop this phase:
   one directory, and writes to the older. Every device picks the same one, by
   creation time and then id. The root stays a path, `googledrive:/folder`.
 - **What changed:** `getStartPageToken` costs 5 units, against 100 for a list.
-  If the token it returns hasn't moved, nothing changed **(check)**.
+  If the token it returns hasn't moved, nothing changed. On 2027-01-01 a new
+  file was listed after about half a second and in the change feed after about
+  one.
+- **A phone's every look asks what changed**, and a sync pass asks once for all
+  of its own (`CloudFolder::begin_pass`). Every provider on the phone works so.
 - **The refresh token doesn't change**, but stops working after six months
   unused, and past 100 sign-ins for one account.
-- **Desktop** redirects to `http://127.0.0.1:<port>`, which Sval stops as in
-  §2.4. **iPhone** uses a custom scheme, which Google still supports on iOS.
+- **Desktop** redirects to a loopback address, which Sval stops as in §2.4.
+- **The desktop's client secret is added at build time.** Google refuses a
+  desktop app's token requests without one, and its OAuth policies bar it from
+  a public repository. `scripts/stage-program.py` reads it from
+  `~/.config/sval/google-drive-client.secret` and compiles it into
+  `sval-folder` alone, so the helper also trades the sign-in's code. A build
+  without the file can't sign in to Google Drive. **iPhone** uses a custom scheme, which Google still supports on iOS.
 - **Android can't use the web sign-in.** Google has ended custom schemes there
   and deprecated the local address for phones. The supported way is Google
   Play services, which gives the app short-lived access tokens and no refresh
@@ -354,11 +379,11 @@ Google has to answer three things, and any could stop this phase:
 | 2 | OneDrive on the desktop, with its docs | A look at the built UI before the pull request |
 | 3 | OneDrive on the iPhone and iPad | The same |
 | 4 | OneDrive on Android, on the Android branch | The same |
-| 5 | Google Drive, on all three | Google's answers to §7.1. **Ask during step 1**, since review can take weeks |
+| 5 | Google Drive, on all three | A look at the built UI before the pull request |
 | 6 | WebDAV, on all three | |
 
 Publisher verification starts with step 0 and must be done before step 2
-ships. If Google is still deciding when step 4 ends, WebDAV goes first.
+ships.
 
 ## 10. Tests
 
@@ -384,7 +409,8 @@ ships. If Google is still deciding when step 4 ends, WebDAV goes first.
   [delta](https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0),
   [throttling](https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online).
 - Google: [scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth),
-  [verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification),
+  [allowed uses](https://developers.google.com/workspace/workspace-api-user-data-developer-policy),
+  [picker](https://developers.google.com/workspace/drive/picker/guides/overview-desktop),
   [native apps](https://developers.google.com/identity/protocols/oauth2/native-app),
   [sign-in policy](https://developers.google.com/identity/protocols/oauth2/policies),
   [quotas](https://developers.google.com/workspace/drive/api/guides/limits).

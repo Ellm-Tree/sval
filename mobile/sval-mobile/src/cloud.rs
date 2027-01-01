@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sval_cloud::cached::Cached;
+use sval_cloud::google_drive::{self, GoogleDriveStore};
 use sval_cloud::nextcloud;
 use sval_cloud::onedrive::OneDriveStore;
 use sval_cloud::sign_in::{self, Provider};
@@ -27,6 +28,7 @@ use crate::{ConnectorError, FileEntry, Stop};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum CloudService {
     OneDrive,
+    GoogleDrive,
     Nextcloud,
     /// Any other WebDAV server.
     WebDav,
@@ -115,6 +117,7 @@ impl CloudService {
     fn provider(self) -> Result<Provider, ConnectorError> {
         match self {
             CloudService::OneDrive => Ok(sign_in::ONEDRIVE),
+            CloudService::GoogleDrive => Ok(sign_in::google_drive(google_drive::IOS)),
             CloudService::Nextcloud | CloudService::WebDav => Err(self.error(RemoteError::Other)),
         }
     }
@@ -125,6 +128,10 @@ impl CloudService {
             CloudService::OneDrive => {
                 let store = Box::new(OneDriveStore::new(refresh_token, root));
                 Ok(Cached::new(store))
+            }
+            CloudService::GoogleDrive => {
+                let store = GoogleDriveStore::new(google_drive::IOS, refresh_token, root);
+                Ok(Cached::new(Box::new(store)))
             }
             CloudService::Nextcloud | CloudService::WebDav => Err(self.error(RemoteError::Other)),
         }
@@ -190,10 +197,16 @@ pub fn cloud_finish_sign_in(
     sign_in::finish(&service.provider()?, &verifier, &code, &redirect).map_err(|e| service.error(e))
 }
 
+/// A folder kept with a cloud provider. Every call asks the provider what
+/// changed first, so no answer is from before the call. A sync pass makes
+/// hundreds of calls and asks once for all of them
+/// ([`CloudFolder::begin_pass`]).
 #[derive(uniffi::Object)]
 pub struct CloudFolder {
     service: CloudService,
-    store: Mutex<FolderStore>,
+    store: Arc<Mutex<FolderStore>>,
+    /// Whether this is the folder as one pass sees it.
+    in_pass: bool,
 }
 
 #[uniffi::export]
@@ -216,17 +229,22 @@ impl CloudFolder {
         Self::open(location.service, location.store())
     }
 
-    /// Called as each pass begins, before any other call: it asks the
-    /// provider what changed, and the pass's listings come from memory while
-    /// nothing has.
-    pub fn begin_pass(&self) {
-        self.store().begin_step();
+    /// The folder for one pass to use, and to let go as it ends. This asks
+    /// the provider what changed, and the pass's listings come from memory
+    /// where nothing has.
+    pub fn begin_pass(&self) -> Arc<Self> {
+        self.held().begin_step();
+        Arc::new(Self {
+            service: self.service,
+            store: Arc::clone(&self.store),
+            in_pass: true,
+        })
     }
 
     /// The refresh token the provider gave in place of the last, once, for
     /// the app to keep.
     pub fn renewed_sign_in(&self) -> Option<String> {
-        self.store().take_renewed_sign_in()
+        self.held().take_renewed_sign_in()
     }
 
     /// The entries directly in `directory`, by path relative to the folder.
@@ -328,12 +346,23 @@ impl CloudFolder {
         }
         Ok(Arc::new(Self {
             service,
-            store: Mutex::new(store),
+            store: Arc::new(Mutex::new(store)),
+            in_pass: false,
         }))
     }
 
-    fn store(&self) -> MutexGuard<'_, FolderStore> {
+    /// The store, as the last call left it.
+    fn held(&self) -> MutexGuard<'_, FolderStore> {
         self.store.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The store for a call to use, which answers with the present.
+    fn store(&self) -> MutexGuard<'_, FolderStore> {
+        let mut store = self.held();
+        if !self.in_pass {
+            store.begin_step();
+        }
+        store
     }
 
     fn checked<T>(&self, answer: sval_cloud::Result<T>) -> Result<T, ConnectorError> {
@@ -474,5 +503,110 @@ mod tests {
         };
         watcher.cancel();
         assert_eq!(watcher.wait().ok(), Some(false));
+    }
+
+    /// A provider's folder that another device writes in, and how often it
+    /// was asked what changed.
+    #[derive(Default)]
+    struct Drive {
+        files: Vec<String>,
+        writes: usize,
+        asked: usize,
+    }
+
+    struct Fake {
+        drive: Arc<Mutex<Drive>>,
+        told: Option<usize>,
+    }
+
+    impl Fake {
+        fn store(drive: &Arc<Mutex<Drive>>) -> FolderStore {
+            Cached::new(Box::new(Fake {
+                drive: Arc::clone(drive),
+                told: None,
+            }))
+        }
+    }
+
+    impl Store for Fake {
+        fn kind(&mut self, path: &str) -> sval_cloud::Result<Option<Kind>> {
+            let drive = self.drive.lock().unwrap();
+            let file = drive.files.iter().any(|file| file == path);
+            Ok(match path {
+                "" => Some(Kind::Dir),
+                _ => file.then_some(Kind::File),
+            })
+        }
+        fn list(&mut self, dir: &str) -> sval_cloud::Result<Vec<sval_cloud::Child>> {
+            let under = format!("{dir}/");
+            let drive = self.drive.lock().unwrap();
+            let names = drive.files.iter().filter_map(|f| f.strip_prefix(&under));
+            Ok(names
+                .map(|name| sval_cloud::Child {
+                    name: name.into(),
+                    kind: Kind::File,
+                    size: 1,
+                    version: String::new(),
+                    modified_ms: 0,
+                })
+                .collect())
+        }
+        fn read_all(&mut self, paths: &[(&str, u64)]) -> Vec<sval_cloud::Result<Vec<u8>>> {
+            paths.iter().map(|_| Err(RemoteError::Other)).collect()
+        }
+        fn write(&mut self, _: &str, _: &[u8]) -> sval_cloud::Result<()> {
+            Err(RemoteError::Other)
+        }
+        fn rename_new(&mut self, _: &str, _: &str) -> sval_cloud::Result<()> {
+            Err(RemoteError::Other)
+        }
+        fn remove_file(&mut self, _: &str) -> sval_cloud::Result<()> {
+            Err(RemoteError::Other)
+        }
+        fn remove_dir(&mut self, _: &str) -> sval_cloud::Result<()> {
+            Err(RemoteError::Other)
+        }
+        fn make_dirs(&mut self, _: &str) -> sval_cloud::Result<()> {
+            Err(RemoteError::Other)
+        }
+        fn changed(&mut self) -> sval_cloud::Result<bool> {
+            let mut drive = self.drive.lock().unwrap();
+            drive.asked += 1;
+            Ok(self.told.replace(drive.writes) != Some(drive.writes))
+        }
+    }
+
+    fn other_device_writes(drive: &Mutex<Drive>, path: &str) {
+        let mut drive = drive.lock().unwrap();
+        drive.files.push(path.into());
+        drive.writes += 1;
+    }
+
+    #[test]
+    fn every_look_outside_a_pass_shows_what_another_device_just_wrote() {
+        let drive = Arc::default();
+        let folder = CloudFolder::open(CloudService::GoogleDrive, Fake::store(&drive)).unwrap();
+        for n in 1..4 {
+            let path = format!("sval/pair/{n}");
+            assert!(!folder.exists(path.clone()).unwrap());
+            other_device_writes(&drive, &path);
+            assert!(folder.exists(path).unwrap());
+            assert_eq!(folder.files("sval/pair".into()).unwrap().len(), n);
+            assert_eq!(folder.list("sval/pair".into()).unwrap().len(), n);
+        }
+    }
+
+    #[test]
+    fn a_pass_asks_once_and_the_next_sees_what_came_during_it() {
+        let drive = Arc::default();
+        let folder = CloudFolder::open(CloudService::OneDrive, Fake::store(&drive)).unwrap();
+        let pass = folder.begin_pass();
+        let listed = |pass: &CloudFolder| pass.list("sval/ws".into()).unwrap().len();
+        assert_eq!(listed(&pass), 0);
+        other_device_writes(&drive, "sval/ws/1");
+        assert_eq!(listed(&pass), 0);
+        assert!(!pass.exists("sval".into()).unwrap());
+        assert_eq!(drive.lock().unwrap().asked, 1);
+        assert_eq!(listed(&folder.begin_pass()), 1);
     }
 }

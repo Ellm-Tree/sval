@@ -94,6 +94,9 @@ extension AppModel {
             if starting { starting = false }
             keepRenewedSignIn()
             Diagnostics.log("sync: merged \(report.merged), errors \(report.errors.count), unreadable \(report.unreadable.count), wrote \(report.wrote)")
+            for problem in report.errors {
+                Diagnostics.log("sync: a file of device \(problem.device.prefix(8)): \(problem.code ?? "unknown")")
+            }
             lastSynced = .now
             unreachableSince = nil
             passFailure = nil

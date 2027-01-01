@@ -302,6 +302,22 @@
               <span data-l10n-id="settings-sync-choose-onedrive"></span>
             </span>
           </button>
+          <!-- A folder in the user's Google Drive, which Sval signs in to itself
+               (cloud connectors spec §7). -->
+          <button
+            id="sval-storage-googledrive"
+            class="sval-choice"
+            data-command="choose:googledrive"
+          >
+            <span class="sval-choice-title">
+              <img
+                class="sval-button-brand"
+                src="chrome://browser/content/sval/sync-services/googledrive.svg"
+                alt=""
+              />
+              <span data-l10n-id="settings-sync-choose-googledrive"></span>
+            </span>
+          </button>
           <!-- A folder in the user's Nextcloud, whose own page signs them in
                (cloud connectors spec §8). -->
           <button
@@ -457,6 +473,16 @@
                     alt=""
                   />
                   <span data-l10n-id="settings-sync-choose-onedrive"></span>
+                </span>
+              </button>
+              <button class="sval-choice" data-command="choose:googledrive">
+                <span class="sval-choice-title">
+                  <img
+                    class="sval-button-brand"
+                    src="chrome://browser/content/sval/sync-services/googledrive.svg"
+                    alt=""
+                  />
+                  <span data-l10n-id="settings-sync-choose-googledrive"></span>
                 </span>
               </button>
               <button class="sval-choice" data-command="choose:nextcloud">

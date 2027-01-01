@@ -3,16 +3,17 @@
 
 //! A shared folder the helper reaches over the network: a folder on an SMB
 //! share, in the user's Dropbox (desktop connectors spec §2), in their
-//! OneDrive (cloud connectors spec §4), or on a WebDAV server (§8 there).
-//! The browser names one by a root of its own form, `smb://`, `dropbox:`,
-//! `onedrive:` or `webdav://`, and sends the sign-in with each request, so a helper that was killed and
-//! started again needs nothing from the one before.
+//! OneDrive (cloud connectors spec §4) or Google Drive (§7 there), or on a
+//! WebDAV server (§8 there). The browser names one by a root of its own form,
+//! `smb://`, `dropbox:`, `onedrive:`, `googledrive:` or `webdav://`, and sends
+//! the sign-in with each request, so a helper that was killed and started
+//! again needs nothing from the one before.
 
 pub mod smb;
 
 use serde_json::Value;
 use std::collections::HashMap;
-use sval_cloud::{cached::Cached, dropbox, onedrive, webdav};
+use sval_cloud::{cached::Cached, dropbox, google_drive, onedrive, sign_in, webdav};
 
 pub use sval_cloud::{join, Child, Kind, RemoteError, Result, Store};
 
@@ -32,6 +33,8 @@ pub enum Location {
     Dropbox { path: String },
     /// `onedrive:/folder...`, as `dropbox:` names a folder.
     OneDrive { path: String },
+    /// `googledrive:/folder...`, where the top holds the folders Sval made.
+    GoogleDrive { path: String },
     /// `webdav://[user@]host[:port][/folder...]`, reached over HTTPS, or
     /// `nextcloud://` in the same form.
     WebDav {
@@ -137,6 +140,9 @@ impl Location {
             "onedrive" => Some(Location::OneDrive {
                 path: decoded_segments(rest)?,
             }),
+            "googledrive" => Some(Location::GoogleDrive {
+                path: decoded_segments(rest)?,
+            }),
             _ => None,
         }
     }
@@ -149,9 +155,30 @@ pub fn auth_for(location: &Location, request: &Value) -> Option<String> {
     let auth = request.get("auth")?;
     let field = match location {
         Location::Smb { .. } | Location::WebDav { .. } => "password",
-        Location::Dropbox { .. } | Location::OneDrive { .. } => "refreshToken",
+        Location::Dropbox { .. } | Location::OneDrive { .. } | Location::GoogleDrive { .. } => {
+            "refreshToken"
+        }
     };
     auth.get(field)?.as_str().map(str::to_owned)
+}
+
+/// Sval's desktop registration with Google. `scripts/stage-program.py` gives
+/// the build its secret. A build without one can't sign in to Google Drive.
+const GOOGLE: google_drive::Client = google_drive::desktop(option_env!("SVAL_GOOGLE_DRIVE_SECRET"));
+
+/// Trades the code `location`'s provider sent back for a refresh token.
+pub fn finish_sign_in(
+    location: &Location,
+    verifier: &str,
+    code: &str,
+    redirect: &str,
+) -> Result<String> {
+    match location {
+        Location::GoogleDrive { .. } if GOOGLE.secret.is_some() => {
+            sign_in::finish(&sign_in::google_drive(GOOGLE), verifier, code, redirect)
+        }
+        _ => Err(RemoteError::Other),
+    }
 }
 
 /// A store the helper has opened, with every sign-in it answers to: the one
@@ -222,6 +249,9 @@ fn open(location: &Location, auth: &str) -> Box<dyn Store + Send> {
         Location::OneDrive { path } => {
             Box::new(Cached::new(onedrive::OneDriveStore::new(auth, path)))
         }
+        Location::GoogleDrive { path } => Box::new(Cached::new(
+            google_drive::GoogleDriveStore::new(GOOGLE, auth, path),
+        )),
         Location::WebDav {
             host,
             path,
@@ -292,6 +322,12 @@ mod tests {
             })
         );
         assert_eq!(
+            Location::parse("googledrive:/Sval%20Sync"),
+            Some(Location::GoogleDrive {
+                path: "Sval Sync".into()
+            })
+        );
+        assert_eq!(
             Location::parse("onedrive:/Apps/Sval%20Sync"),
             Some(Location::OneDrive {
                 path: "Apps/Sval Sync".into()
@@ -337,6 +373,7 @@ mod tests {
         assert!(!crate::paths::is_root("smb://host/share"));
         assert!(!crate::paths::is_root("dropbox:/"));
         assert!(!crate::paths::is_root("onedrive:/"));
+        assert!(!crate::paths::is_root("googledrive:/"));
         assert!(!crate::paths::is_root("webdav://nas/a"));
     }
 

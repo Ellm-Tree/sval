@@ -518,6 +518,7 @@ extension AppModel {
         switch account {
         case .dropbox: await connectDropbox(root: root, token: token)
         case .oneDrive: await connectCloud(.oneDrive, root: root, token: token)
+        case .googleDrive: await connectCloud(.googleDrive, root: root, token: token)
         }
     }
 

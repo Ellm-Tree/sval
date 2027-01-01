@@ -295,8 +295,7 @@ actor Syncer {
         try await beginPass()
         await ageCopiesFromBeforeUpdate()
         do {
-            shared.beginPass()
-            let report = try await syncOnce(shared: shared, syncKey: syncKey, starting: starting)
+            let report = try await syncOnce(shared: shared.beginPass(), syncKey: syncKey, starting: starting)
             await endPass()
             return report
         } catch {
@@ -412,7 +411,7 @@ actor Syncer {
     nonisolated func restoreFromBeforeUpdate(shared: SharedFolder?) async throws {
         await holdForRestore()
         do {
-            if let shared {
+            if let shared = shared?.beginPass() {
                 // A folder that is out of view lists empty, which would
                 // leave this device's Loro files there.
                 guard try shared.exists(topDir) else { throw SyncError.notASvalFolder }
@@ -655,7 +654,7 @@ actor Syncer {
             } catch {
                 // A folder out of reach says nothing of the file.
                 switch error as? ConnectorError {
-                case .Unreachable?, .DropboxUnreachable?: throw error
+                case .Unreachable?, .DropboxUnreachable?, .CloudUnreachable?: throw error
                 default: break
                 }
                 // This device's own file that exists and cannot be read stops
@@ -1252,6 +1251,9 @@ struct SyncReport: Decodable {
         var own: Bool
         /// The hex id of the device the file belongs to.
         var device: String
+        /// The engine's fixed name for what happened. Its `reason` can
+        /// quote what the file holds, which no log may.
+        var code: String?
     }
 
     enum CodingKeys: String, CodingKey {

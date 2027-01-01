@@ -650,10 +650,18 @@ host reading the old name:
 | `harmedByClock` | `string[]` | hex ids of the devices whose file was written more than ten minutes after `now` and whose merge replaced a value this device held with a fact stamped after `now`, or brought back a node this device's own file holds and its document had closed, so a host can warn that the device's clock is set ahead. Everything in such a file is merged (decision 1714) |
 | `staleBackups` | `string[]` | engine-relative paths of this device's own `.premigration` copies in the shared folder that no device still in the old format needs: the folder lists no other device's `.json` file in the old format. Only a shared pass sets it. A host deletes each one unless its own copy still holds the same document's `.premigration`. Restore Sync Data From Before the Update puts the folder's copy back beside the profile's, and a folder that no longer holds one would keep this device's `.loro` file and stub after a restore |
 
-A `FileProblem` is `{ path, own, device, reason }`: the file's
+A `FileProblem` is `{ path, own, device, reason, code }`: the file's
 engine-relative path, whether it is this device's own file, the hex id of the
-device the path names, and a reason worded for a person. Branch
-on `own` and the list an entry is in, never on `reason`'s text.
+device the path names, a reason worded for a person, and the stable name of
+what happened. Branch on `own`, `code` and the list an entry is in, never on
+`reason`'s text, which can quote what the file holds: a log takes `code`. A
+code is an error code of §8, or one of these:
+
+| `code` | the file |
+|---|---|
+| `wrong_writer` | says another device wrote it |
+| `carried_values` | shares no history with this device's document, so this device's own nodes were carried onto it: what a device that joins with data of its own reports once for each document |
+| `waits_for_rebase` | holds changes made beside this device's trimmed history, and imports once its writer rebases |
 
 A file is accounted for in exactly one of `merged`, `errors`, or
 `schemaTooNew` — never more than one, never zero. A single bad file never

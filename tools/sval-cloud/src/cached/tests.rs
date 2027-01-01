@@ -204,3 +204,14 @@ fn a_failure_drops_what_is_held() {
     held.begin_step();
     assert_eq!(held.list("a"), Err(RemoteError::Unreachable));
 }
+
+#[test]
+fn a_watch_that_hears_of_a_change_lists_it() {
+    let folder = Arc::default();
+    let mut watched = Cached::new(Fake::new(&folder));
+    assert_eq!(watched.changed(), Ok(true));
+    assert_eq!(watched.list("ws").unwrap().len(), 0);
+    Fake::new(&folder).write("ws/1", b"one").unwrap();
+    assert_eq!(watched.changed(), Ok(true));
+    assert_eq!(watched.list("ws").unwrap().len(), 1);
+}

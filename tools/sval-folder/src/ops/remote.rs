@@ -205,6 +205,8 @@ fn perform_step(
             })
         }
         Op::ListFolders => Ok(list_folders(state.stores.get(location, auth))),
+        // Answered before a sign-in is asked for (`Folder::perform`).
+        Op::SignIn { .. } => Ok(unreachable("io-error", Some("InvalidRequest"))),
     };
     done.unwrap_or_else(|Failure(name)| unreachable("io-error", Some(name)))
 }
