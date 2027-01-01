@@ -9,6 +9,6 @@
 # WEBCOMPAT_MERGED into patches/backport-webcompat.patch and sets the two
 # equal. The version is that commit's date.
 #
-# renovate: datasource=custom.webcompat depName=mozilla-webcompat version=1.20261230.142919
-WEBCOMPAT_REF=6024178a15d16777d61d6036b5c05ef700c71444
-WEBCOMPAT_MERGED=6024178a15d16777d61d6036b5c05ef700c71444
+# renovate: datasource=custom.webcompat depName=mozilla-webcompat version=1.20261231.112008
+WEBCOMPAT_REF=bd552829d822a9afbaed41ae6873ed5f1b1c1ed7
+WEBCOMPAT_MERGED=bd552829d822a9afbaed41ae6873ed5f1b1c1ed7
