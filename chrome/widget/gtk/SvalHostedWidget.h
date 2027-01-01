@@ -134,7 +134,10 @@ class SvalHostedWidget final : public HeadlessWidget {
   // Closes the open menus and panels a press or scroll at aPoint of this
   // widget falls outside. True when the press goes no further.
   bool RollUp(const LayoutDeviceIntPoint& aPoint, bool aWheel);
-  static void RollUpAll();
+  // aFocusOnly when only the focus changed, which an extension's popup
+  // outlives.
+  static void RollUpAll(bool aFocusOnly = false);
+  static bool OpenPopupIsOver(nsIWidget* aWindow);
 
   uint32_t mView = 0;
   // The window a popup is over, which its position is measured from.

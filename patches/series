@@ -790,3 +790,4 @@ macos-no-inactive-fade.patch
 renew-test-certificates.patch
 page-text-size.patch
 text-follows-language-change.patch
+extension-popup-stays-windows-linux.patch

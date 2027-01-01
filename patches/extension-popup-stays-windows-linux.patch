@@ -1,0 +1,94 @@
+Sval: an extension's popup outlives the focus on Windows and Wayland too
+
+The Windows and GTK widget code closes every popup when its window loses the
+focus, as the Mac's does, so a password manager's popup went as soon as its
+desktop app came forward. Both tell nsXULPopupManager when only the focus
+changed, and one marked sval-stays-without-focus stays open then. Another of
+Sval's windows taking the focus closes it. X11 still closes it, because a
+popup there stands above every other app's windows.
+
+diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
+index 6bc5fe9302..0e6a959eb7 100644
+--- a/widget/gtk/nsWindow.cpp
++++ b/widget/gtk/nsWindow.cpp
+@@ -3201,6 +3201,16 @@ void nsWindow::OnContainerFocusInEvent(GdkEventFocus* aEvent) {
+     return;
+   }
+ 
++  // Sval: a popup that stayed open without the focus closes when a window it
++  // is not over takes it.
++  if (IsTopLevelWidget() && GdkIsWaylandDisplay()) {
++    nsIRollupListener* listener = GetActiveRollupListener();
++    nsCOMPtr<nsIWidget> open = listener ? listener->GetRollupWidget() : nullptr;
++    if (open && open->GetTopLevelWidget() != this) {
++      RollupAllMenus();
++    }
++  }
++
+   // If keyboard input will be accepted, the focus manager will call
+   // SetFocus to set the correct window.
+   gFocusWindow = nullptr;
+@@ -3239,7 +3249,15 @@ void nsWindow::OnContainerFocusOutEvent(GdkEventFocus* aEvent) {
+       return !sourceNode;
+     }();
+ 
+-    if (shouldRollupMenus) {
++    // Sval: an extension's popup outlives the focus on Wayland alone. On X11
++    // it would stand above every other app's windows.
++    nsIRollupListener* listener = GetActiveRollupListener();
++    if (shouldRollupMenus && listener && GdkIsWaylandDisplay() &&
++        mSizeMode != nsSizeMode_Minimized) {
++      if (nsCOMPtr<nsIWidget> open = listener->GetRollupWidget()) {
++        listener->Rollup({.mFocusOnly = true});
++      }
++    } else if (shouldRollupMenus) {
+       RollupAllMenus();
+     }
+ 
+diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
+index 4e66f13f6f..8bdcb7e892 100644
+--- a/widget/windows/nsWindow.cpp
++++ b/widget/windows/nsWindow.cpp
+@@ -7653,6 +7653,8 @@ bool nsWindow::DealWithPopups(HWND aWnd, UINT aMessage, WPARAM aWParam,
+   // If we rollup with animations but get occluded right away, we might not
+   // advance the refresh driver enough for the animation to finish.
+   auto allowAnimations = nsIRollupListener::AllowAnimations::Yes;
++  // Sval: whether only the focus changed, which an extension's popup outlives.
++  bool focusOnly = false;
+   nsWindow* popupWindow = static_cast<nsWindow*>(popup.get());
+   switch (aMessage) {
+     case WM_TOUCH:
+@@ -7733,6 +7735,7 @@ bool nsWindow::DealWithPopups(HWND aWnd, UINT aMessage, WPARAM aWParam,
+ 
+     case WM_ACTIVATEAPP:
+       allowAnimations = nsIRollupListener::AllowAnimations::No;
++      focusOnly = true;
+       break;
+ 
+     case WM_ACTIVATE: {
+@@ -7758,6 +7761,9 @@ bool nsWindow::DealWithPopups(HWND aWnd, UINT aMessage, WPARAM aWParam,
+         return false;
+       }
+       allowAnimations = nsIRollupListener::AllowAnimations::No;
++      // Focus in any other window of Sval closes the popup.
++      focusOnly = LOWORD(aWParam) == WA_INACTIVE ||
++                  popup->GetTopLevelWidget() == window;
+     } break;
+ 
+     case WM_MOUSEACTIVATE:
+@@ -7793,6 +7799,7 @@ bool nsWindow::DealWithPopups(HWND aWnd, UINT aMessage, WPARAM aWParam,
+       // e.g., a plugin window, popups should be rolled up.
+       if (IsDifferentThreadWindow(reinterpret_cast<HWND>(aWParam))) {
+         allowAnimations = nsIRollupListener::AllowAnimations::No;
++        focusOnly = true;
+         break;
+       }
+       return false;
+@@ -7812,6 +7819,7 @@ bool nsWindow::DealWithPopups(HWND aWnd, UINT aMessage, WPARAM aWParam,
+       popupsToRollup,
+       /* mPoint = */ nullptr,
+       allowAnimations,
++      focusOnly,
+   };
+ 
+   if (aMessage == WM_TOUCH || aMessage == WM_LBUTTONDOWN ||

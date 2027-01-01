@@ -905,8 +905,14 @@ void SvalHostedWidget::OnState(uint32_t aState) {
     mActive = active;
     // A drag takes the focus, and one of something in a menu ends with the
     // menu.
-    if (!active && !SvalDragService::DragsFromSval()) {
-      RollUpAll();
+    if (!SvalDragService::DragsFromSval()) {
+      if (!active) {
+        // An extension's popup stays open unless its window goes too.
+        RollUpAll(/* aFocusOnly */ !hidden &&
+                  mAskedMode != nsSizeMode_Minimized);
+      } else if (!OpenPopupIsOver(this)) {
+        RollUpAll();
+      }
     }
     // Before the focus it reports on moves.
     StartAccessibility();
@@ -1741,10 +1747,16 @@ bool SvalHostedWidget::RollUp(const LayoutDeviceIntPoint& aPoint, bool aWheel) {
   return listener->Rollup(options) || consumed;
 }
 
-void SvalHostedWidget::RollUpAll() {
+bool SvalHostedWidget::OpenPopupIsOver(nsIWidget* aWindow) {
+  nsIRollupListener* listener = GetActiveRollupListener();
+  nsCOMPtr<nsIWidget> open = listener ? listener->GetRollupWidget() : nullptr;
+  return open && open->GetTopLevelWidget() == aWindow;
+}
+
+void SvalHostedWidget::RollUpAll(bool aFocusOnly) {
   if (nsIRollupListener* listener = GetActiveRollupListener()) {
     if (nsCOMPtr<nsIWidget> open = listener->GetRollupWidget()) {
-      listener->Rollup({});
+      listener->Rollup({.mFocusOnly = aFocusOnly});
     }
   }
 }
