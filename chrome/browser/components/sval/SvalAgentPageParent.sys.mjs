@@ -409,9 +409,10 @@ export class SvalAgentPageParent extends JSWindowActorParent {
    * Gives the file input `ref` names, or the one a click on it opens,
    * `files`, as a person picking them would, and fires its `input` and
    * `change` events. The files are made in
-   * the parent from bytes it read (`SvalAgentUploads`, `checkedFiles`) and cross
-   * to the page's process with the query, which structured-clones a `File`
-   * (JSWindowActor messages carry blobs). The page's process never opens a
+   * the parent (`SvalAgentUploads`, `filesToSend`) and cross to the page's
+   * process with the query, which structured-clones a `File` (JSWindowActor
+   * messages carry blobs, and a file's contents stream from the parent as
+   * the page reads them). The page's process never opens a
    * path: it may not unless `dom.file.createInChild` lets every content
    * process do so, the pref WebDriver turns on
    * (remote/shared/RecommendedPreferences.sys.mjs) and Sval leaves off.

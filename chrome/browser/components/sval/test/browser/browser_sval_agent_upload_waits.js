@@ -11,7 +11,7 @@
  * An upload while the user decides (agent-control spec §4.4, §5.2): the
  * call waits for the answer and a retry joins its alert, the alert names
  * every file, the page's writes on `change` are gated, other input waits,
- * and the files are read and checked again only once the user allows.
+ * and the files are checked again once the user allows.
  */
 
 Services.scriptloader.loadSubScript(
@@ -96,7 +96,7 @@ add_task(async function a_late_always_allow_ends_with_the_rule() {
 
 /**
  * The user is shown each file's full path, links followed, and the path is
- * checked again once the bytes are read: a link pointed elsewhere while the
+ * checked again once they allow it: a link pointed elsewhere while the
  * user decides uploads nothing.
  */
 add_task(
@@ -111,7 +111,7 @@ add_task(
     await IOUtils.remove(link);
     await symlink(paths[1], link);
     await choose(doc, "allow");
-    await Assert.rejects(uploading, e => e.code === "bad_file");
+    await Assert.rejects(uploading, e => e.code === "file_replaced");
     Assert.deepEqual(await filesIn(browser, "many"), [], "no file reached it");
   }
 );
@@ -236,28 +236,6 @@ add_task(async function the_files_are_read_after_the_user_allows() {
     "the page got the file as it was when the user answered"
   );
 });
-
-/**
- * The user is shown each file's full path, links followed, and the path is
- * checked again once the bytes are read: a link pointed elsewhere while the
- * user decides uploads nothing.
- */
-add_task(
-  { skip_if: () => AppConstants.platform == "win" },
-  async function a_link_pointed_elsewhere_meanwhile_uploads_nothing() {
-    const { call, tab, browser, many } = await uploadSetup();
-    const { dir, paths } = await filesNamed("first.txt", "second.txt");
-    const link = PathUtils.join(dir, "link.txt");
-    await symlink(paths[0], link);
-    const uploading = call("upload_file", { tab, ref: many, paths: [link] });
-    const doc = await alertIn();
-    await IOUtils.remove(link);
-    await symlink(paths[1], link);
-    await choose(doc, "allow");
-    await Assert.rejects(uploading, e => e.code === "bad_file");
-    Assert.deepEqual(await filesIn(browser, "many"), [], "no file reached it");
-  }
-);
 
 /**
  * Blocking the page's site while its upload waits answers the request: the

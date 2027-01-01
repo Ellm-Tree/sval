@@ -703,13 +703,29 @@ strings would miss them. A
 profile holds the agents' own tokens, the cookies and the saved passwords, and a
 page given any of them could take over the user's sessions or speak to Sval as an
 agent. No other file is refused: a site can be sent any file the user can read
-that the user allowed, one call at a time or by folder (§5.2). Sval reads each file itself once it has
-checked it, and gives the page those bytes, so a link swapped after the check cannot
-change what is sent, and every check runs again on the path after the read. The
-site is worked out again just before the files go: if the tab has moved to another
+that the user allowed, one call at a time or by folder (§5.2). Every check runs again on
+each path once the user has allowed the upload, and the path must still lead to the
+same file. The page is then given a file whose contents stay on disk, as a file
+picker gives it. Gecko opens the file when the page reads it and streams it from the
+parent process, so Sval sets no limit on a file's size and holds none of it in
+memory.
+
+The page can read that file for as long as it holds it, so what is at the path is
+never trusted. An agent can be confined to a folder it may write and barred from the
+user's keys, and it must not get a file allowed and then put a link to a key in its
+place. Before the user is asked, Sval opens the file and records what it is: its
+volume, its id there and when it was created (`nsISvalCheckedFile`). Every later open
+goes through the same check, in Gecko's own stream, and through no link at any point
+of the path. A file that is not the recorded one is never read. The agent's call
+fails with `file_replaced` when that happens before the page has the files or as it
+takes them. Afterwards the page's read fails, and the agent's next result in that tab
+carries `files_replaced` and `files_replaced_message`. Either way the user gets a
+notice that names the agent, the files and the site. Writing into the same file
+replaces nothing, and a deleted file raises no notice: the page's read fails.
+
+The site is worked out again just before the files go: if the tab has moved to another
 site while the alert waited, the call fails with `page_changed` and sends nothing.
-One call sends at most 100 MiB, or fails with
-`file_too_large`. A hard link to a profile file made outside the profile is not
+A hard link to a profile file made outside the profile is not
 caught; only a process that can already read the profile can make one. The ref must be a file input, or the tool fails
 with `not_file_input`.
 

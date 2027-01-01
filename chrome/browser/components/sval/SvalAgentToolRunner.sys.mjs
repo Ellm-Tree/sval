@@ -38,7 +38,6 @@ import {
   SESSION_TOOLS,
   TOOLS,
 } from "moz-src:///browser/components/sval/SvalAgentToolTable.sys.mjs";
-import { MAX_UPLOAD_BYTES } from "moz-src:///browser/components/sval/SvalAgentUploads.sys.mjs";
 
 /**
  * @param {object} gate
@@ -80,7 +79,6 @@ const complete = (gate, sites, dialogs) =>
  * @param {object} parts.dialogs
  * @param {(agent: object) => boolean} parts.siteToolsVisibleTo Whether the
  *   agent is given sites' tools as things stand.
- * @param {number} [parts.maxUploadBytes] The most one upload sends.
  * @returns {{
  *   definitions: (agent: object|null) => object[],
  *   call: (session: object, name: string, rawArgs: unknown, task: object) =>
@@ -98,7 +96,6 @@ export function createToolRunner(parts = null) {
     gate: parts?.gate,
     sites: parts?.sites,
     dialogs: parts?.dialogs,
-    maxUploadBytes: parts?.maxUploadBytes ?? MAX_UPLOAD_BYTES,
   };
 
   /**

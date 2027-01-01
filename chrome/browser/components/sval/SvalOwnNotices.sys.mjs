@@ -3,14 +3,17 @@
 
 /**
  * What Sval says about itself on the notices button (messages spec §5): a
- * pairing that ended without joining, and a default search engine Sval had
- * to change. Neither is about a page or a window, so each is a notice of the
+ * pairing that ended without joining, a default search engine Sval had to
+ * change, and a file Sval kept an agent from sending. Each is a notice of the
  * whole app, which every window shows until the user answers it.
  */
 
+import { printable } from "moz-src:///browser/components/sval/SvalAgentArgs.sys.mjs";
+import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
+const agentText = textFrom("sval/agents.ftl");
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -111,5 +114,67 @@ export function saySearchEngineRemoved(oldEngine, newEngine) {
 export function saySearchSettingsReset(newEngine) {
   saySearchEngineChanged(() =>
     text("notices-search-settings-reset", { newEngine })
+  );
+}
+
+/**
+ * The names each notice about replaced files lists, by the notice's key,
+ * until the user answers it.
+ *
+ * @type {Map<string, Set<string>>}
+ */
+const replacedFiles = new Map();
+
+/**
+ * Says that files an agent asked to upload were replaced after Sval checked
+ * them, so Sval sent nothing in their place. One notice gathers an agent's
+ * files for one site.
+ *
+ * @param {{agentId: string, label: string}} agent
+ * @param {string} site
+ * @param {string[]} replaced The files' names.
+ */
+export function sayFilesReplaced(agent, site, replaced) {
+  SvalLog.warn(
+    `${replaced.length} of an agent's files were replaced; not sent`
+  );
+  const key = `files-replaced ${agent.agentId} ${site}`;
+  const files = replacedFiles.get(key) ?? new Set();
+  replacedFiles.set(key, files);
+  for (const name of replaced) {
+    files.add(printable(name));
+  }
+  const answered = () => replacedFiles.delete(key);
+  lazy.showNotice(
+    key,
+    agentText("agents-files-replaced", {
+      agent: agent.label,
+      site,
+      count: files.size,
+      files: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+        type: "conjunction",
+      }).format(files),
+    }),
+    [
+      {
+        key: "agent-settings",
+        label: agentText("agents-files-replaced-settings"),
+        run: async () => {
+          answered();
+          const win = await lazy.SvalPeek.ordinaryWindow();
+          win.openPreferences("agents");
+        },
+      },
+      {
+        key: "dismiss",
+        label: agentText("agents-files-replaced-dismiss"),
+        run: answered,
+      },
+    ],
+    {
+      place: "toolbar",
+      title: agentText("agents-files-replaced-title", { count: files.size }),
+      icon: "agent",
+    }
   );
 }

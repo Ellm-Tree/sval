@@ -202,15 +202,6 @@ function inside(path, root) {
   return path.startsWith(prefix);
 }
 
-/** The most one `upload_file` call sends, all its files together. */
-export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
-
-const tooLarge = () =>
-  new ToolError(
-    "file_too_large",
-    "Those files come to more than 100 MiB, the most one upload sends."
-  );
-
 /**
  * @param {nsIFile} file
  * @returns {string} The file's type as Firefox's MIME service reads it, or
@@ -227,87 +218,142 @@ function typeOf(file) {
 }
 
 /**
+ * @param {string[]} names The names of files that were replaced after Sval
+ *   checked them.
+ * @param {string} [also] A sentence to end on, opening on a space.
+ * @returns {ToolError} What the agent is told of them.
+ */
+const filesReplaced = (names, also = "") =>
+  new ToolError(
+    "file_replaced",
+    `Another file replaced ${names.map(n => JSON.stringify(n)).join(", ")} after Sval checked the upload, so Sval blocked the replacement. Make sure nothing is changing the files, then call upload_file again to send what is there now.${also}`,
+    { files_replaced: names }
+  );
+
+/**
  * The files an agent asked to upload, checked before the page or the user
  * hears of them. Each path must be absolute, and is resolved through every
  * symlink on it, because the file a link points at is what a page would
  * get: a link named `photo.jpg` can point at a key. The resolved file must be
- * a regular file outside Sval's profiles (`checkedFile`), and all of them
- * together no larger than `maxBytes` by their sizes now. Nothing is read
- * here: a call can wait hours for the user, and holds no file's bytes
- * meanwhile (`readCheckedFiles`).
+ * a regular file outside Sval's profiles (`checkedFile`) that the user may
+ * read.
+ *
+ * Each is known from here on by what it is on its disk
+ * (`nsISvalCheckedFile`), and nothing put in its place is ever sent. An agent
+ * can be confined to a folder it may write and barred from the user's keys,
+ * so it must not be able to swap a file the user allowed for a link to one.
  *
  * @param {string[]} paths
- * @param {number} maxBytes The most all of them may hold.
- * @returns {Promise<Array<{path: string, file: nsIFile, info: object}>>}
+ * @param {(name: string) => void} onReplaced Told the name of a file the
+ *   page was given, once, when the page reads it and it has been replaced.
+ * @returns {Promise<Array<{path: string, file: nsIFile, checked: object}>>}
  *   Each path as asked, its resolved file, whose full path the user is
- *   shown, and its `IOUtils.stat`.
+ *   shown, and its `nsISvalCheckedFile`.
  */
-export async function checkedFiles(paths, maxBytes) {
+export async function checkedFiles(paths, onReplaced) {
   if (!paths.length) {
     throw new ToolError("bad_file", "Give at least one path.");
   }
-  const roots = profileRoots();
-  const checked = [];
-  let total = 0;
-  for (const path of paths) {
-    const { file, info } = await checkedFile(path, roots);
-    total += info.size;
-    if (total > maxBytes) {
-      throw tooLarge();
-    }
-    checked.push({ path, file, info });
-  }
-  return checked;
-}
-
-/**
- * Reads files `checkedFiles` checked, once the user has allowed the upload,
- * and checks each path again after its read: it must still lead to the same
- * file, and pass every check. The page is given exactly the bytes read here.
- *
- * @param {Array<{path: string, file: nsIFile, info: object}>} checked
- * @param {number} maxBytes The most all of them may hold.
- * @returns {Promise<Array<{path: string, name: string, type: string, lastModified: number, bytes: Uint8Array}>>}
- *   Each file as read: its full path, and what the page is given.
- */
-export async function readCheckedFiles(checked, maxBytes) {
+  const service = Cc["@sval/checked-files;1"].getService(
+    Ci.nsISvalCheckedFiles
+  );
   const roots = profileRoots();
   const files = [];
-  let total = 0;
-  for (const { path, file, info } of checked) {
-    let bytes;
+  for (const path of paths) {
+    const file = await checkedFile(path, roots);
+    let checked;
     try {
-      // One byte past what is left, so a file that grew since its stat is
-      // caught rather than cut short.
-      bytes = await IOUtils.read(file.path, {
-        maxBytes: maxBytes - total + 1,
-      });
+      checked = await service.check(file.path, () => onReplaced(file.leafName));
     } catch {
       throw badFile();
     }
-    total += bytes.byteLength;
-    if (total > maxBytes) {
-      throw tooLarge();
-    }
-    // A directory on the way swapped for a link, or a link pointed
-    // elsewhere, between the check and the read would change what was read,
-    // so the path is resolved and checked again: it must still lead to the
-    // same file, and pass every check. This narrows the race and does not
-    // close it, and only a local process able to make links can run it,
-    // which can read the files directly anyway.
-    const again = await checkedFile(path, roots);
-    if (comparable(again.file.path) !== comparable(file.path)) {
-      throw badFile();
-    }
-    files.push({
-      path: file.path,
-      name: file.leafName,
-      type: typeOf(file),
-      lastModified: info.lastModified,
-      bytes,
-    });
+    files.push({ path, file, checked });
   }
   return files;
+}
+
+/**
+ * Makes the `File`s a page is given from what `checkedFiles` answered, once
+ * the user has allowed the upload, which can take them hours. Each path must
+ * still lead to the same file and pass every check, and the file there must
+ * still be the one that was checked, or none is sent.
+ *
+ * Each `File`'s contents stay on disk. Gecko opens the file when the page
+ * reads it, checks again that it is the same one, and streams it from this
+ * process, so a file of any size takes little memory.
+ *
+ * @param {Array<{path: string, file: nsIFile, checked: object}>} files
+ * @returns {Promise<File[]>}
+ */
+export async function filesToSend(files) {
+  const roots = profileRoots();
+  const sending = [];
+  const replaced = [];
+  for (const { path, file, checked } of files) {
+    let again = null;
+    try {
+      again = await checkedFile(path, roots);
+    } catch (err) {
+      if (err.missing) {
+        throw err;
+      }
+    }
+    let made = null;
+    if (again && comparable(again.path) === comparable(file.path)) {
+      try {
+        made = await checked.makeFile(typeOf(file));
+      } catch {
+        throw badFile();
+      }
+    }
+    if (made) {
+      sending.push(made);
+    } else {
+      replaced.push(file.leafName);
+    }
+  }
+  if (replaced.length) {
+    throw filesReplaced(replaced, " No file was sent.");
+  }
+  return sending;
+}
+
+/**
+ * The files an agent gave a tab's page that the page then found replaced,
+ * which the agent has not been told of.
+ *
+ * @type {WeakMap<object, Map<string, Set<string>>>} By `<browser>`, then
+ *   agent id.
+ */
+const untold = new WeakMap();
+
+/**
+ * @param {object} browser The tab's `<browser>`.
+ * @param {string} agentId
+ * @param {string} name The file's name.
+ */
+export function noteReplaced(browser, agentId, name) {
+  const byAgent = untold.getOrInsertComputed(browser, () => new Map());
+  byAgent.getOrInsertComputed(agentId, () => new Set()).add(name);
+}
+
+/**
+ * Takes what the agent has not been told of the tab, so it is told once.
+ *
+ * @param {object} browser
+ * @param {string} agentId
+ * @returns {{files_replaced: string[], files_replaced_message: string}|null}
+ */
+export function takeReplaced(browser, agentId) {
+  const names = untold.get(browser)?.get(agentId);
+  if (!names) {
+    return null;
+  }
+  untold.get(browser).delete(agentId);
+  return {
+    files_replaced: [...names],
+    files_replaced_message: filesReplaced([...names]).message,
+  };
 }
 
 /** Windows' `GetDriveTypeW` answers for drives on this computer. */
@@ -475,8 +521,7 @@ function throughALink(path) {
  *
  * @param {string} path
  * @param {string[]} roots From `profileRoots`.
- * @returns {Promise<{file: nsIFile, info: object}>} The resolved file and
- *   its `IOUtils.stat`.
+ * @returns {Promise<nsIFile>} The resolved file.
  */
 async function checkedFile(path, roots) {
   // Windows takes either slash as a separator, and Gecko aborts the process
@@ -509,7 +554,8 @@ async function checkedFile(path, roots) {
   try {
     info = await IOUtils.stat(file.path);
   } catch {
-    throw badFile();
+    // `filesToSend` tells a file that is gone from one that was replaced.
+    throw Object.assign(badFile(), { missing: true });
   }
   if (info.type !== "regular") {
     throw badFile();
@@ -518,7 +564,7 @@ async function checkedFile(path, roots) {
   if (roots.some(root => inside(where, root)) || inAProfile(file)) {
     throw badFile();
   }
-  return { file, info };
+  return file;
 }
 
 /**

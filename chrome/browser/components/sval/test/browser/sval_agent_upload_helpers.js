@@ -13,13 +13,16 @@
  * own scope.
  */
 
-/* exported AGENT_DIR, Subprocess, resolved, symlink, filesNamed, uploadSetup, filesIn, contentsIn, eventsIn */
+/* exported AGENT_DIR, Subprocess, resolved, symlink, filesNamed, replacedNotices, uploadSetup, filesIn, contentsIn, eventsIn */
 
 const { SvalAgents } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgents.sys.mjs"
 );
 const { AGENT_DIR } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalAgentConst.sys.mjs"
+);
+const { toolbarLines } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalAppNotices.sys.mjs"
 );
 const { Subprocess } = ChromeUtils.importESModule(
   "resource://gre/modules/Subprocess.sys.mjs"
@@ -75,6 +78,10 @@ async function filesNamed(...names) {
   return { dir, paths };
 }
 
+/** The notices that say a file was replaced. */
+const replacedNotices = () =>
+  toolbarLines(window).filter(l => l.source.key?.startsWith("files-replaced "));
+
 /**
  * An agent's tab on the test page with file inputs added, and their refs.
  *
@@ -82,6 +89,12 @@ async function filesNamed(...names) {
  * @returns {Promise<object>}
  */
 async function uploadSetup(options) {
+  // A notice stands until the user answers it, past the end of the file.
+  atTaskEnd(() => {
+    for (const line of replacedNotices()) {
+      line.actions.find(action => action.key === "dismiss").run();
+    }
+  });
   const setup = await agentSetup({
     sites: { "example.com": "allow" },
     changes: { "example.com": "allow" },

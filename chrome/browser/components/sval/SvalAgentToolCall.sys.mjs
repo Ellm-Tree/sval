@@ -73,6 +73,7 @@ import {
   reportActivity,
 } from "moz-src:///browser/components/sval/SvalAgentControl.sys.mjs";
 import { detect } from "moz-src:///browser/components/sval/SvalAgentChallenge.sys.mjs";
+import { takeReplaced } from "moz-src:///browser/components/sval/SvalAgentUploads.sys.mjs";
 import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/agents.ftl");
@@ -219,8 +220,6 @@ export class ToolCall {
   gate;
   sites;
   dialogs;
-  /** The most one upload sends. */
-  maxUploadBytes;
   /** The id of the tab the call found, as the agent names it. */
   tab = null;
   /** That tab's `<browser>`. */
@@ -236,7 +235,7 @@ export class ToolCall {
 
   /**
    * @param {object} parts The listen's `tabs`, `gate`, `sites` and
-   *   `dialogs`, and `maxUploadBytes`.
+   *   `dialogs`.
    * @param {object} tool
    * @param {object} session
    * @param {object} [task]
@@ -539,9 +538,11 @@ export class ToolCall {
 
   /**
    * @param {object} body
-   * @returns {object} `body` with any page dialog the tab saw.
+   * @returns {object} `body` with any page dialog the tab saw, and the
+   *   files an upload gave its page that the page found replaced since.
    */
   #withDialog(body) {
+    body = { ...body, ...takeReplaced(this.browser, this.agent.agentId) };
     const open = this.dialogs.openDialog(this.browser);
     if (open) {
       return { ...body, dialog: this.dialogFor(open), dialog_open: true };

@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+ * Copyright 2026 Ellm Tree, Inc. */
+
+#include "nsISupports.idl"
+
+/** Called once, when a checked file turns out to have been replaced. */
+[scriptable, function, uuid(9e0fc46f-9796-423c-ac71-879dc6add5e1)]
+interface nsISvalFileReplacedCallback : nsISupports
+{
+  void onReplaced();
+};
+
+/**
+ * A file on disk, known by what it is and not by its path alone: its volume,
+ * its id there and when it was created. Whatever is put at the path later, a
+ * link or another file, is never opened in its place.
+ */
+[scriptable, builtinclass, uuid(7c03b3e0-194b-4d8e-84a3-a2b14d62a39f)]
+interface nsISvalCheckedFile : nsISupports
+{
+  /**
+   * Makes a File a page can be given. Its contents stay on disk, and each
+   * read opens the file, checks that it is still this one, and fails if it is
+   * not.
+   *
+   * @param aType The File's MIME type, or nothing.
+   * @returns {Promise<File|null>} Null when the file has been replaced.
+   *   Rejects when it cannot be opened for another reason.
+   */
+  [implicit_jscontext] Promise makeFile(in AString aType);
+};
+
+/** Opens files for uploads Sval has to answer for. */
+[scriptable, builtinclass, uuid(ffbca1bd-3c78-4742-92b0-73c82707e51a)]
+interface nsISvalCheckedFiles : nsISupports
+{
+  /**
+   * @param aPath An absolute path. It must reach a regular file through no
+   *   link, so the file opened is the one the path spells.
+   * @param aCallback Told when a read of a File made from the answer finds
+   *   the file replaced. makeFile answers null for itself and tells it nothing.
+   * @returns {Promise<nsISvalCheckedFile>} Rejects when the file cannot be
+   *   opened, or the path goes through a link.
+   */
+  [implicit_jscontext] Promise check(in AString aPath,
+                                     in nsISvalFileReplacedCallback aCallback);
+};

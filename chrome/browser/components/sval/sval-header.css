@@ -1577,6 +1577,10 @@ panel[type="arrow"] {
   background-image: var(--sval-icon-sync);
 }
 
+.sval-notice-tile[data-icon="agent"]::before {
+  background-image: url("chrome://browser/content/sval/agent-robot.svg");
+}
+
 .sval-battery-saver-tile::before {
   background-image: var(--sval-icon-battery-saver);
 }

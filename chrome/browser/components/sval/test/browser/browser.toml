@@ -337,6 +337,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_agent_upload_refusals.js"]
 
+["browser_sval_agent_upload_replaced.js"]
+
 ["browser_sval_agent_upload_waits.js"]
 
 ["browser_sval_agent_uploads.js"]

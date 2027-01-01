@@ -46,6 +46,26 @@ agents-ask-remove-notes = Agent “{ $agent }” wants to remove Markup Notes it
 agents-ask-remembered = { -brand-short-name } remembers your answer. You can change your answer in Settings › Agents.
 agents-ask-remembered-site = { -brand-short-name } remembers your answer for { $site }. You can change your answer in Settings › Agents.
 
+## A notice that an agent's files were replaced after Sval checked them.
+## Variables:
+##   $agent (String) - The agent's name.
+##   $site (String) - The site the files were for.
+##   $files (String) - The files' names, as a list.
+##   $count (Number) - How many files $files names.
+
+agents-files-replaced-title =
+    { $count ->
+        [one] { -brand-short-name } blocked a replaced file
+       *[other] { -brand-short-name } blocked replaced files
+    }
+agents-files-replaced =
+    { $count ->
+        [one] Agent “{ $agent }” asked to upload { $files } to { $site }. Another file replaced { $files } after { -brand-short-name } checked the upload, so { -brand-short-name } blocked the replacement.
+       *[other] Agent “{ $agent }” asked to upload { $files } to { $site }. Other files replaced { $files } after { -brand-short-name } checked the upload, so { -brand-short-name } blocked the replacements.
+    }
+agents-files-replaced-settings = Agent settings
+agents-files-replaced-dismiss = Dismiss
+
 ## A question about a link that opens another app. The link follows the
 ## detail.
 ## Variables:

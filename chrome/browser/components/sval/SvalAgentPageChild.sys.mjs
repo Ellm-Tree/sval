@@ -1366,7 +1366,7 @@ export class SvalAgentPageChild extends JSWindowActorChild {
    * Gives the input its files the way WebDriver BiDi's `input.setFiles` does
    * (remote/webdriver-bidi/modules/windowglobal/input.sys.mjs):
    * `mozSetFileArray`, then the `input` and `change` events a picker fires.
-   * The parent made the files from bytes it read (`SvalAgentPageParent.upload`).
+   * The parent made the files (`SvalAgentPageParent.upload`).
    * A ref to another element gives its files to the input a click on it
    * opens (`#inputOpenedBy`).
    *

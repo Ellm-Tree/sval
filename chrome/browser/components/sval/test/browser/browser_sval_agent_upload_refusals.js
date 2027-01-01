@@ -9,11 +9,15 @@
 
 /**
  * Which paths an upload refuses without asking the user (agent-control
- * spec §4.4, §5.2): paths that name no file on this computer's drives, too
- * much at once, and any file in Sval's profile or in a directory holding a
- * Gecko profile, however the path reaches it; and the paths like those that
- * are sent.
+ * spec §4.4, §5.2): paths that name no file on this computer's drives, and
+ * any file in Sval's profile or in a directory holding a Gecko profile,
+ * however the path reaches it; the paths like those that are sent; and that
+ * a file of any size is sent, but none the user may not read.
  */
+
+const { SvalTestDeny } = ChromeUtils.importESModule(
+  "resource://testing-common/SvalTestDeny.sys.mjs"
+);
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "sval_agent_upload_helpers.js",
@@ -188,28 +192,50 @@ add_task(
   }
 );
 
-/** One call sends at most `MAX_UPLOAD_BYTES` in all. */
-add_task(async function too_much_at_once_is_file_too_large() {
-  const { MAX_UPLOAD_BYTES } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/sval/SvalAgentUploads.sys.mjs"
-  );
-  Assert.equal(MAX_UPLOAD_BYTES, 100 * 1024 * 1024, "the cap is 100 MiB");
-  const { call, store, agent, alerts, tab, many } = await uploadSetup();
-  // Three files that are each under the cap and together over it.
-  const { dir, paths } = await filesNamed("a.txt", "b.txt", "c.txt");
-  const third = new Uint8Array(Math.ceil(MAX_UPLOAD_BYTES / 3) + 1);
-  for (const path of paths) {
-    await IOUtils.write(path, third);
+/** Sval sets no limit on a file's size, and the page gets all of it. */
+add_task(async function a_file_over_100_mib_uploads_whole() {
+  const { call, store, agent, tab, browser, many } = await uploadSetup();
+  const { dir, paths } = await filesNamed("big.bin");
+  const MIB = 1024 * 1024;
+  const chunk = new Uint8Array(10 * MIB);
+  for (let i = 0; i <= 10; i++) {
+    await IOUtils.write(paths[0], chunk.fill(i + 1), {
+      mode: i ? "append" : "overwrite",
+    });
   }
+  await store.allowUploadFolders(agent.agentId, "example.com", [dir], false);
+  const result = await call("upload_file", { tab, ref: many, paths });
+  Assert.deepEqual(result.files, ["big.bin"]);
+  const got = await SpecialPowers.spawn(browser, [10 * MIB], async size => {
+    const [file] = content.document.getElementById("many").files;
+    const parts = [];
+    for (let at = 0; at < file.size; at += size) {
+      const part = await file.slice(at, at + size).text();
+      const whole = part === part[0].repeat(size);
+      parts.push(whole ? part.charCodeAt(0) : null);
+    }
+    return { size: file.size, parts };
+  });
+  Assert.equal(got.size, 110 * MIB, "the page sees the file's whole size");
+  Assert.deepEqual(
+    got.parts,
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    "and reads every part of it"
+  );
+});
+
+add_task(async function a_file_the_user_may_not_read_is_refused() {
+  const { call, store, agent, tab, browser, many } = await uploadSetup();
+  const { dir, paths } = await filesNamed("a.txt", "locked.txt");
+  atTaskEnd(() => SvalTestDeny.allow(paths[1]));
+  await SvalTestDeny.read(paths[1]);
   await store.allowUploadFolders(agent.agentId, "example.com", [dir], false);
   await Assert.rejects(
     call("upload_file", { tab, ref: many, paths }),
-    e => e.code === "file_too_large",
-    "three files over the cap are refused"
+    e => e.code === "bad_file",
+    "the upload is refused"
   );
-  const ok = await call("upload_file", { tab, ref: many, paths: [paths[0]] });
-  Assert.deepEqual(ok.files, ["a.txt"], "one under it goes");
-  Assert.equal(alerts.opened, 0);
+  Assert.deepEqual(await filesIn(browser, "many"), [], "the page got neither");
 });
 
 /**

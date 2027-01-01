@@ -111,7 +111,7 @@ export const ERRORS = Object.freeze({
   not_file_input: "That element is not a file input.",
   bad_file:
     "That input takes one file at a time, or a file could not be read. Check the paths and try again.",
-  file_too_large: null,
+  file_replaced: null,
 
   // A site's own tools.
   unknown_page_tool:

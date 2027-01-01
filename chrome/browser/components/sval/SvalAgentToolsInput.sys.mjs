@@ -38,8 +38,11 @@ import {
 } from "moz-src:///browser/components/sval/SvalAgentToolSchema.sys.mjs";
 import {
   checkedFiles,
-  readCheckedFiles,
+  filesToSend,
+  noteReplaced,
+  takeReplaced,
 } from "moz-src:///browser/components/sval/SvalAgentUploads.sys.mjs";
+import { sayFilesReplaced } from "moz-src:///browser/components/sval/SvalOwnNotices.sys.mjs";
 
 const MAX_TEXT = 10_000;
 const MAX_PATH = 4096;
@@ -344,12 +347,17 @@ export const uploadFile = {
   did: "agents-did-upload",
   async run(call, { tab, ref, paths }) {
     const { browser } = call;
-    const checked = await checkedFiles(paths, call.maxUploadBytes);
+    const { agent } = call;
+    let allowedFor;
+    const checked = await checkedFiles(paths, name => {
+      noteReplaced(browser, agent.agentId, name);
+      sayFilesReplaced(agent, allowedFor, [name]);
+    });
     const page = pageActor(browser);
     // Checked before the user is asked, so a wrong ref never raises an
     // alert.
     await page.fileInput({ ref, count: checked.length });
-    const allowedFor = await call.sites.allowUpload(
+    allowedFor = await call.sites.allowUpload(
       call.agent,
       browser,
       checked.map(c => c.file.path),
@@ -359,7 +367,15 @@ export const uploadFile = {
     // dialog it opened, or another page (`stillThere`). A site blocked
     // since is refused by `act`.
     call.refuseIfDialogOpen();
-    const files = await readCheckedFiles(checked, call.maxUploadBytes);
+    let files;
+    try {
+      files = await filesToSend(checked);
+    } catch (err) {
+      if (err.code === "file_replaced") {
+        sayFilesReplaced(agent, allowedFor, err.details.files_replaced);
+      }
+      throw err;
+    }
     // The files go to the site the user was asked about, or nowhere: a tab
     // that moved on, even to a page the agent may read, gets nothing.
     const stillThere = () => {
@@ -384,21 +400,21 @@ export const uploadFile = {
     // A page may send the files on `change`, as an input sends a form.
     const { done, failed } = await call.act(() => {
       stillThere();
-      return call.answered(
-        now.upload({
-          ref,
-          files: files.map(
-            f =>
-              new File([f.bytes], f.name, {
-                type: f.type,
-                lastModified: f.lastModified,
-              })
-          ),
-        })
-      );
+      return call.answered(now.upload({ ref, files }));
     });
     if (failed) {
       return failed;
+    }
+    // A page often reads its files as it is given them, while the input is
+    // still being settled.
+    const replaced = takeReplaced(browser, agent.agentId);
+    if (replaced) {
+      const { files_replaced, files_replaced_message } = replaced;
+      return call.replyFailed("file_replaced", files_replaced_message, {
+        tab,
+        files_replaced,
+        writes: done.writes,
+      });
     }
     return call.reply({
       tab,

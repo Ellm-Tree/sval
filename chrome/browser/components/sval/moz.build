@@ -353,10 +353,18 @@ EXTRA_COMPONENTS += [
 
 # Where Gecko asks Sval about a page's file pickers, downloads and clipboard
 # writes in an agent's tab (SvalAgentFiles.h), and Places a visit's workspace.
-XPIDL_SOURCES += ["nsISvalAgentFiles.idl", "nsISvalVisitWorkspaces.idl"]
+XPIDL_SOURCES += [
+    "nsISvalAgentFiles.idl",
+    "nsISvalCheckedFiles.idl",
+    "nsISvalVisitWorkspaces.idl",
+]
 XPIDL_MODULE = "browser_sval"
 EXPORTS.mozilla += ["SvalAgentFiles.h"]
 XPCOM_MANIFESTS += ["components.conf"]
+
+# The files an agent uploads, opened only while each is the one Sval checked.
+SOURCES += ["SvalCheckedFiles.cpp"]
+FINAL_LIBRARY = "browsercomps"
 
 JAR_MANIFESTS += ["jar.mn"]
 

@@ -3,6 +3,8 @@ title: Sval MCP tools
 description: Every tool Sval MCP gives an AI app, from reading and clicking a page to Workspaces, site tools, and Markup Notes.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+
 Sval MCP is the MCP server an AI app runs to use Sval. Once you pair the
 app, each tool works only in the agent's own Workspace and follows the rules
 you set for the agent's app. To set up an app, see
@@ -75,7 +77,7 @@ would send, and the result's `writes` is `changes_denied`, with a
 | `press_keys` | Presses keys such as Enter, Tab, or the arrow keys. |
 | `scroll_page` | Scrolls the page, or scrolls an element into view. |
 | `answer_dialog` | Answers a confirm or a prompt the page opened. |
-| `upload_file` | Gives a file field files from your computer. Sval asks you first, unless you always allow uploads to the site from those folders. |
+| `upload_file` | Gives a file field files from your computer. Sval asks you first, unless you always allow uploads to the site from those folders.<Since v="0.1.0-rc.18"> Files can be any size. When a file is replaced after Sval checks the upload, Sval blocks the replacement and tells you and the agent.</Since> |
 
 ## Site tools
 
