@@ -90,7 +90,7 @@ settings-sites-add-covers = Settings for { $site } cover every address on { $sit
 ##     on the site.
 
 settings-sites-differs-exceptions = Fingerprinting exceptions: { $list }
-settings-sites-differs-insecure = Opens without a warning when it isn't secure
+settings-sites-differs-insecure = Opens without a warning when the site isn't secure
 settings-sites-differs-media =
     { $choice ->
         [allow] Video and audio: always allow
@@ -331,7 +331,7 @@ settings-sites-page-markup-clear = Clear Markup Notes
 settings-sites-page-markup-clear-title = Clear Markup Notes on { $site }?
 settings-sites-page-markup-clear-body =
     { $count ->
-        [one] { $count } note and their replies will be deleted from every device.
+        [one] { $count } note and the note's replies will be deleted from every device.
        *[other] { $count } notes and their replies will be deleted from every device.
     }
 settings-sites-page-markup-clear-confirm = Clear
@@ -368,7 +368,7 @@ settings-sites-page-data-isolated = Isolated
 settings-sites-page-data-untitled = Untitled Workspace
 # Data left by a Workspace that was deleted.
 settings-sites-page-data-removed = Removed Workspace
-settings-sites-page-data-removed-description = Its Workspace was deleted
+settings-sites-page-data-removed-description = The Workspace was deleted
 # In place of a size, for a place that holds cookies and no other data.
 settings-sites-page-data-cookies-only = Cookies only
 settings-sites-page-data-clear = Clear

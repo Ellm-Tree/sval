@@ -952,22 +952,20 @@ const SvalImportPicker = (() => {
       } else if (c.bookmarks) {
         id = "import-summary-bookmarks";
       }
-      let summary = text(id, {
+      const summary = text(id, {
         windows: c.windows,
         tabs: c.tabs,
         bookmarks: c.bookmarks,
       });
       // Each wraps the line so far, so that a translation places it.
-      if (row.harvest.unread) {
-        summary = text("import-summary-unread", {
-          summary,
-          count: row.harvest.unread,
-        });
+      const { unread: count, held } = row.harvest;
+      if (count && held) {
+        return text("import-summary-unread-held", { summary, count, browser });
       }
-      if (row.harvest.held) {
-        summary = text("import-summary-held", { summary, browser });
+      if (count) {
+        return text("import-summary-unread", { summary, count });
       }
-      return summary;
+      return held ? text("import-summary-held", { summary, browser }) : summary;
     }
 
     /**

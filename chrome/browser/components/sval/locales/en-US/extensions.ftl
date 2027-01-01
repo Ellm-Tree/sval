@@ -193,7 +193,7 @@ extensions-off-on-site = { $name } is turned off on { $site }
 ## Variables:
 ##   $name (String) - The extension's name.
 
-extensions-compat-tab-hide = { $name } may not work as expected in { -brand-short-name }. It only sees tabs in the current Workspace.
+extensions-compat-tab-hide = { $name } may not work as expected in { -brand-short-name }. { $name } only sees tabs in the current Workspace.
 extensions-compat-remove = Remove
 extensions-compat-keep = Keep
 
@@ -232,7 +232,7 @@ extensions-password-manager-try-again = Try Again
 extensions-password-manager-import-1password = In the app, File › Import (on Windows and Linux, ⋯ › Import), then choose the browser the file came from.
 extensions-password-manager-import-bitwarden = In the web vault, Tools › Import, then choose the browser the file came from as the format.
 extensions-password-manager-import-dashlane = In the Dashlane web app, Import data.
-extensions-password-manager-import-icloud = In the Passwords app, File › Import Passwords from File….
+extensions-password-manager-import-icloud = In the Passwords app, File › Import Passwords from File…
 extensions-password-manager-import-keepassxc = Database › Import… › CSV, then check the columns.
 extensions-password-manager-import-lastpass = In the web vault, Advanced options › Import, then choose the browser the file came from.
 extensions-password-manager-import-nordpass = Settings › Import items, then choose the browser the file came from.

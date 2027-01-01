@@ -4,6 +4,8 @@ description: Point at something on a page, like a cookie notice or a banner, and
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Until from "../../../../../components/docs/Until.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 Remove from this site saves a rule, so the part you removed stays hidden
 every time you visit the site. Snip removes part of a page until you reload.
@@ -31,7 +33,7 @@ A message tells you where the element was removed, and offers **Undo**.
 1. In the address bar, select the scissors button.
 2. On the page, select what you want to snip.
 
-The message **Snipped. Reload brings it back.** shows, with **Undo**.
+The message <Until v="0.1.0-rc.18">**Snipped. Reload brings it back.**</Until><Since v="0.1.0-rc.18">**Snipped. Reload brings the element back.**</Since> shows, with **Undo**.
 
 ## Details
 

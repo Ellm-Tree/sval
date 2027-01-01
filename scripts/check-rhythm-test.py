@@ -85,6 +85,21 @@ class Rhythm(unittest.TestCase):
         )
         self.assertEqual(flagged(text), [])
 
+    def test_a_gated_label_is_still_a_label(self):
+        text = (
+            '- <Until v="1.0.0">**Snipped. Reload brings it back.**</Until>'
+            '<Since v="1.0.0">**Snipped. Reload brings the element back.**'
+            "</Since> Sval shows this message with Undo.\n"
+        )
+        self.assertEqual(flagged(text), [])
+
+    def test_a_message_quoted_in_bold_is_one_name(self):
+        text = (
+            "The message **Snipped. Reload brings the element back.** "
+            "shows, with **Undo**.\n"
+        )
+        self.assertEqual(len(check.END.split(check.clean(text))), 1)
+
 
 class ChangedLines(unittest.TestCase):
     def test_a_renamed_file_counts_only_its_edits(self):

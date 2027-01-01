@@ -60,7 +60,7 @@ launcher-result-tab-name =
 
 # The heading above the commands the address bar lists.
 launcher-section-commands =
-    .label = Sval Commands
+    .label = { -brand-short-name } Commands
 
 # A workspace's row: Enter goes to it.
 # Variables:
@@ -183,7 +183,7 @@ markup-share-too-many = This page has too many notes or replies to share
 # Variables:
 #   $notes (Number): the most notes Sval shares from one page.
 #   $replies (Number): the most replies Sval shares from one page.
-markup-share-too-many-limits = Sval can share up to { $notes } notes and { $replies } replies from one page.
+markup-share-too-many-limits = { -brand-short-name } can share up to { $notes } notes and { $replies } replies from one page.
 launcher-command-exit-markup = Exit Markup
 launcher-command-exit-markup-synonyms = markup, annotate, mark up, done, leave
 launcher-command-exit-markup-description = Stop marking up this page
@@ -347,7 +347,7 @@ launcher-foot-workspace-window = Open Workspace in new window
 launcher-foot-split = Split
 launcher-foot-split-with-tab = Split with this tab
 launcher-foot-remove = Remove
-launcher-foot-runs-anywhere = Runs it from anywhere
+launcher-foot-runs-anywhere = Runs this command from anywhere
 launcher-foot-no-shortcut = No shortcut
 launcher-foot-opens-list = Opens a list
 launcher-foot-back = Back
@@ -455,8 +455,8 @@ launcher-settings-note = Choose what the Launcher lists as you type, and how man
 launcher-settings-rows =
     .aria-label = Rows of { $section }
 # Under Search suggestions: what turning them on sends.
-launcher-settings-suggestions-note = Sval sends what you type to your default search engine.
+launcher-settings-suggestions-note = { -brand-short-name } sends what you type to your default search engine.
 # Under Sval Commands: what a command is.
-launcher-settings-commands-note = Things Sval can do, such as New Workspace or Copy clean address.
+launcher-settings-commands-note = Things { -brand-short-name } can do, such as New Workspace or Copy clean address.
 # The switch under Search suggestions.
 launcher-settings-private = Show search suggestions in private windows too

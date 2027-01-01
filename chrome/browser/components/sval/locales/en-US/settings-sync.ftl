@@ -239,7 +239,7 @@ settings-sync-server-connect = Connect
 ## Feedback… is the path through the menu bar.
 
 settings-sync-before-update-heading = Your sync data moved to a new system
-settings-sync-before-update-note = { -brand-short-name } 0.1.0-rc.15 syncs your Workspaces in a new way, and moved your sync data to the new system when you updated. If anything looks wrong, tell us through Help › Send Feedback…. If sync stopped working, you can restore the sync data this device had before you updated.
+settings-sync-before-update-note = { -brand-short-name } 0.1.0-rc.15 syncs your Workspaces in a new way, and moved your sync data to the new system when you updated. If anything looks wrong, choose Help › Send Feedback… and tell us. If sync stopped working, you can restore the sync data this device had before you updated.
 settings-sync-before-update-restore = Restore data from before the upgrade…
 
 ## The list of devices and Add a device, where Settings' own markup holds

@@ -1207,7 +1207,7 @@ add_task(function a_move_across_jars_names_the_isolated_workspace() {
   );
   Assert.equal(
     moveAcrossJarsText("Agent", 1).body,
-    "It reloads in “Agent”, which has separate sign-ins. You may need to sign in again.",
+    "This tab reloads in “Agent”, which has separate sign-ins. You may need to sign in again.",
     "another jar that is no Isolated Workspace"
   );
 });

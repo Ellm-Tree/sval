@@ -256,7 +256,7 @@ export class SvalDepthSlider {
 export class SvalElementPointing {
   #window;
   #document;
-  #verb;
+  #labelFor;
   #outline;
   #name;
   #size;
@@ -272,15 +272,16 @@ export class SvalElementPointing {
    * @param {Element} options.overlay The overlay's container, which the
    *   bar and the outline are added to.
    * @param {object} options.copy The bar's words: `title`, `choose` (the
-   *   Enter hint), `verb`, which the label puts before the element's name
-   *   to say what choosing it does, and `icon`, the icon's class.
+   *   Enter hint), `label`, which takes an element's name and words the
+   *   label that says what choosing the element does, and `icon`, the
+   *   icon's class.
    * @param {boolean} [options.snip] Whether the label carries the
    *   snip's scissors.
    */
   constructor({ window, overlay, copy, snip = false }) {
     this.#window = window;
     this.#document = window.document;
-    this.#verb = copy.verb;
+    this.#labelFor = copy.label;
     this.#probe = overlay;
     const doc = this.#document;
 
@@ -459,7 +460,7 @@ export class SvalElementPointing {
     if (!placeMark(this.#outline, el, viewport)) {
       return;
     }
-    this.#name.textContent = `${this.#verb} ${nameOf(el)}`;
+    this.#name.textContent = this.#labelFor(nameOf(el));
     this.#size.textContent = sizeOf(el);
     this.#label.dataset.element = el.localName;
     this.#label.toggleAttribute(

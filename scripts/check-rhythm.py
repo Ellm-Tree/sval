@@ -42,6 +42,14 @@ ABBREV = re.compile(r"\b(e\.g|i\.e|etc|vs|Mr|Ms|Dr)\.")
 END = re.compile(r"(?<=[.!?])[\"”’)]?\s+(?=[\"“*_\[(`A-Z0-9])")
 
 
+# Text gated on a release counts once, as the release's readers see it:
+# what an <Until> holds is left out, and a <Since> gives up its tags.
+UNTIL = re.compile(r"<Until\b[^>]*>.*?</Until>")
+SINCE_TAG = re.compile(r"</?Since\b[^>]*>")
+# A message of Sval's quoted in bold is a name, whatever periods it holds.
+QUOTED = re.compile(r"\*\*([^*]+)\*\*")
+
+
 def paragraphs(text):
     """Yield (line number, prose) for each paragraph or bullet."""
     lines = text.splitlines()
@@ -80,12 +88,12 @@ def paragraphs(text):
         bullet = re.match(r"[-*+]\s+", s)
         if bullet:
             yield from flush()
-            s = s[bullet.end() :]
+            s = SINCE_TAG.sub("", UNTIL.sub("", s[bullet.end() :]))
             # A bullet's bold label is a name, not a sentence.
             s = re.sub(r"^\*\*[^*]+\*\*[:.]?\s*", "", s)
         if not block:
             start = n + 1
-        block.append(s)
+        block.append(SINCE_TAG.sub("", UNTIL.sub("", s)))
     yield from flush()
 
 
@@ -93,6 +101,7 @@ def clean(prose):
     prose = re.sub(r"`[^`]*`", "code", prose)
     prose = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", prose)
     prose = re.sub(r"https?://\S+", "link", prose)
+    prose = QUOTED.sub(lambda m: re.sub(r"[.!?]", "", m.group(1)), prose)
     prose = re.sub(r"[*_]{1,2}", "", prose)
     return ABBREV.sub(lambda m: m.group(1), prose)
 

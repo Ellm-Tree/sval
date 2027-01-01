@@ -4,6 +4,8 @@ description: Sval's own keyboard shortcuts on macOS, Windows, and Linux, the bro
 ---
 
 import Screenshot from "../../../../components/Screenshot.astro";
+import Since from "../../../../components/docs/Since.astro";
+import Until from "../../../../components/docs/Until.astro";
 
 Sval has shortcuts of its own for the Launcher, the Workspace panel, pins, Splits,
 Favorites, and Peeks. Sval also changes some everyday shortcuts.
@@ -55,7 +57,7 @@ the <kbd>⌥</kbd> key and Ctrl is the <kbd>⌃</kbd> key.
 | Extend the selection down or up | <kbd>Shift+↓</kbd>, <kbd>Shift+↑</kbd> |
 | Select or deselect the row | <kbd>Ctrl+Space</kbd> |
 | Clear the selection | <kbd>Esc</kbd> |
-| Go to a row by its name | Type its first letters |
+| Go to a row by its name | <Until v="0.1.0-rc.18">Type its first letters</Until><Since v="0.1.0-rc.18">Type the name's first letters</Since> |
 | Open a group | <kbd>→</kbd> |
 | Close a group, or go to the row's group | <kbd>←</kbd> |
 | Next pane in a Split, previous pane in a Split | <kbd>→</kbd>, <kbd>←</kbd> |

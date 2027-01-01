@@ -372,7 +372,7 @@ settings-transparency-off = Transparency is turned off on this device.
 
 settings-archive-label = Idle tabs
 # "Archived Tabs" is a part of the History window.
-settings-archive-description = Tabs you haven't used on any device leave their Workspace. You'll find them in History, under Archived Tabs.
+settings-archive-description = Tabs you haven't used on any device leave their Workspace. You'll find the tabs in History, under Archived Tabs.
 settings-archive-keywords = archive idle tabs auto close unused groups splits never
 settings-archive-tabs = Archive idle tabs in Workspaces
 # A menu of the four times below follows this label.
@@ -552,8 +552,8 @@ settings-links-rule-opens-as-tab = Opens as a tab
 settings-links-rule-isolated = Isolated: sites here can't see sign-ins from other Workspaces
 # In place of the Workspace of a rule whose Workspace was deleted.
 settings-links-rule-no-workspace = No Workspace
-settings-links-rule-no-workspace-peek = Its Workspace was deleted. Choose another, or links open in a Peek.
-settings-links-rule-no-workspace-tab = Its Workspace was deleted. Choose another, or links open as a new tab in the frontmost window.
+settings-links-rule-no-workspace-peek = This rule's Workspace was deleted. Choose another Workspace, or links open in a Peek.
+settings-links-rule-no-workspace-tab = This rule's Workspace was deleted. Choose another Workspace, or links open as a new tab in the frontmost window.
 
 ## Adding or editing a rule
 ## Variables:
@@ -592,7 +592,7 @@ settings-links-form-preview-contains-tab = When another app opens a link with "{
 settings-links-form-preview-contains-skip = When another app opens a link with "{ $value }" in the address, { -brand-short-name } opens the page as a new tab in { $workspace }, bypassing the usual Peek window.
 settings-links-form-isolated = { $workspace } is isolated.
 # $number and $rule are a rule above the one being typed.
-settings-links-form-covered = Rule { $number }, { $rule }, always matches first, so this rule would never apply. You can still save it, then drag it above rule { $number }.
+settings-links-form-covered = Rule { $number }, { $rule }, always matches first, so this rule would never apply. You can still save this rule, then drag it above rule { $number }.
 # Variables:
 #   $count (Number) - How many rules below would never apply.
 #   $numbers (String) - Their places in the list: one number, or several
@@ -621,7 +621,7 @@ settings-links-form-saved = Rule { $number } saved.
 # Whether a Session Link is saved.
 settings-kagi-link-saved = Saved.
 settings-kagi-link-not-set = Not set.
-settings-kagi-link-refused = That's not a Kagi Session Link. Copy it again from Kagi.
+settings-kagi-link-refused = That's not a Kagi Session Link. Copy the link again from Kagi.
 settings-kagi-signed-in = Signed in to Kagi.
 settings-kagi-sign-in-opened = Sign in to Kagi in the window that opened.
 settings-kagi-sign-in = Sign in to Kagi
@@ -727,11 +727,11 @@ settings-blocking-list-stale =
         [one] Couldn't load this list today. { -brand-short-name } is using the copy from { $days } day ago.
        *[other] Couldn't load this list today. { -brand-short-name } is using the copy from { $days } days ago.
     }
-settings-blocking-list-never-loaded = Couldn't load this list. Nothing from it is blocked yet.
+settings-blocking-list-never-loaded = Couldn't load this list. Nothing from this list is blocked yet.
 # A button follows this text: settings-blocking-list-allow.
-settings-blocking-list-unconfirmed = You added this list on another device. { -brand-short-name } downloads it here once you allow it.
+settings-blocking-list-unconfirmed = You added this list on another device. { -brand-short-name } downloads the list here once you allow it.
 settings-blocking-list-allow = Allow on this device
-settings-blocking-list-trusted-elsewhere = You trusted this list on another device. Trust it here too to let it run trusted scriptlets on this device.
+settings-blocking-list-trusted-elsewhere = You trusted this list on another device. Trust the list here too to let it run trusted scriptlets on this device.
 # The label of the switch under a list the user added.
 settings-blocking-list-trust = Trust this list
 # The same switch's name for a screen reader.
@@ -756,7 +756,7 @@ settings-blocking-add-list-not-https = Enter a list address starting with https:
 settings-blocking-add-list-known = { -brand-short-name } already knows this list. Switch the list on below.
 # Variables:
 #   $category (String) - One of the categories below, such as "Ads".
-settings-blocking-add-list-preview = { -brand-short-name } fetches the list from this address, names it from its title, and keeps it updated. It goes under { $category }.
+settings-blocking-add-list-preview = { -brand-short-name } fetches the list from this address, names it from its title, and keeps it updated. The list goes under { $category }.
 settings-blocking-add-list-failed = That address isn't a list { -brand-short-name } can add.
 
 ## Trusting a list, which lets it run trusted scriptlets
@@ -764,14 +764,16 @@ settings-blocking-add-list-failed = That address isn't a list { -brand-short-nam
 ##   $name (String) - The list's name, or settings-blocking-my-filters.
 
 settings-blocking-trust-title = Trust { $name }?
-settings-blocking-trust-warning = Its publisher could then set cookies, click buttons, and rewrite responses on any site.
+settings-blocking-trust-warning = The list's publisher could then set cookies, click buttons, and rewrite responses on any site.
+# The same warning for settings-blocking-my-filters, which has no publisher.
+settings-blocking-trust-warning-filters = My filters could then set cookies, click buttons, and rewrite responses on any site.
 settings-blocking-trust-ok-filters = Trust filters
 settings-blocking-trust-ok-list = Trust list
 # Takes the warning's place when the filters changed while the question was
 # open.
-settings-blocking-trust-changed = My filters changed on another device while you were asked. { settings-blocking-trust-warning }
+settings-blocking-trust-changed = My filters changed on another device while you were asked. { settings-blocking-trust-warning-filters }
 settings-blocking-allow-title = Allow and trust { $name }?
-settings-blocking-allow-body = It's trusted on another device. { settings-blocking-trust-warning } If you allow it untrusted, it loses its trust on every device.
+settings-blocking-allow-body = This list is trusted on another device. { settings-blocking-trust-warning } If you allow the list untrusted, the list loses trust on every device.
 settings-blocking-allow-ok = Allow and trust
 settings-blocking-allow-untrusted = Allow untrusted
 
@@ -788,7 +790,7 @@ settings-blocking-allowed-note-off = Blocking is off, so allowed domains have no
 settings-blocking-allowed-empty-title = No allowed domains yet
 settings-blocking-allowed-empty-body = Add a domain when blocking breaks something a site needs.
 settings-blocking-allowed-remove = Remove { $domain }
-settings-blocking-allowed-removed = { $domain } removed. Lists can block it again.
+settings-blocking-allowed-removed = { $domain } removed. Lists can block { $domain } again.
 # Beside a domain added since the page opened.
 settings-blocking-allowed-just-added = Just added
 settings-blocking-allowed-add-label = Domain
@@ -804,12 +806,12 @@ settings-blocking-allowed-added = Allowed { $domain }.
 # The name the rules go by, as in settings-blocking-trust-title.
 settings-blocking-my-filters = My filters
 settings-blocking-my-filters-trusted = Let My filters use trusted scriptlets
-settings-blocking-my-filters-note = Write your own rules here, one per line, in uBlock Origin's syntax. { -brand-short-name } uses them with the lists.
+settings-blocking-my-filters-note = Write your own rules here, one per line, in uBlock Origin's syntax. { -brand-short-name } uses your rules with the lists.
 # The same note while the level is settings-blocking-level-off.
 settings-blocking-my-filters-note-off = Blocking is off, so My filters have no effect now. { settings-blocking-my-filters-note }
 # The same note once the rules changed on another device.
-settings-blocking-my-filters-note-changed = { settings-blocking-my-filters-note } They changed on another device, so trust them here again to let them run trusted scriptlets.
-settings-blocking-my-filters-note-off-changed = Blocking is off, so My filters have no effect now. { settings-blocking-my-filters-note } They changed on another device, so trust them here again to let them run trusted scriptlets.
+settings-blocking-my-filters-note-changed = { settings-blocking-my-filters-note } Your rules changed on another device, so trust My filters here again to let your rules run trusted scriptlets.
+settings-blocking-my-filters-note-off-changed = Blocking is off, so My filters have no effect now. { settings-blocking-my-filters-note } Your rules changed on another device, so trust My filters here again to let your rules run trusted scriptlets.
 settings-blocking-my-filters-too-long = These filters are too long to save.
 settings-blocking-my-filters-not-text = Filters can only hold plain text.
 settings-blocking-my-filters-saved = Saved.
@@ -868,7 +870,7 @@ settings-fingerprinting-strict-all = All { $total } strict settings are on, and 
 settings-fingerprinting-strict-some = { $on } of { $total } strict settings are on. Turn the switch on to use every strict setting.
 settings-fingerprinting-strict-some-off-one = { $on } of { $total } strict settings are on. { $name } is off. Turn the switch on to use every strict setting.
 settings-fingerprinting-strict-some-off-two = { $on } of { $total } strict settings are on. { $first } and { $second } are off. Turn the switch on to use every strict setting.
-settings-fingerprinting-strict-some-on-one = { $on } of { $total } strict settings are on. Only { $name } is on. Turn the switch on to use every strict setting.
+settings-fingerprinting-strict-some-on-one = { $on } of { $total } strict settings is on. Only { $name } is on. Turn the switch on to use every strict setting.
 settings-fingerprinting-strict-some-on-two = { $on } of { $total } strict settings are on. Only { $first } and { $second } are on. Turn the switch on to use every strict setting.
 
 ## Privacy and protection: Tracking
@@ -921,7 +923,7 @@ settings-dns-network-description = Works with internal names, VPNs and router fi
 settings-dns-fallback = Encrypted, with fallback
 settings-dns-fallback-description = Looks sites up through the resolver below, and through your network's DNS when that fails.
 settings-dns-strict = Encrypted only
-settings-dns-strict-description = Looks sites up only through the resolver below. If it can't be reached, sites don't load.
+settings-dns-strict-description = Looks sites up only through the resolver below. If the resolver can't be reached, sites don't load.
 
 ## History and data: Cookies and site data
 
@@ -945,11 +947,11 @@ settings-passwords-none = None of these
 settings-passwords-add-extension = Add extension
 settings-passwords-save = Save
 settings-passwords-adding = Adding the password manager's extension…
-settings-passwords-install-failed = Couldn't install it. { -brand-short-name } tries again the next time it starts.
+settings-passwords-install-failed = Couldn't install the extension. { -brand-short-name } tries again the next time it starts.
 settings-passwords-saved = Saved.
 settings-passwords-failed = Couldn't change the password manager.
 settings-passwords-heading = Password manager
-settings-passwords-lead = { -brand-short-name } doesn't keep passwords. Choose yours, and { -brand-short-name } adds its extension.
+settings-passwords-lead = { -brand-short-name } doesn't keep passwords. Choose your password manager, and { -brand-short-name } adds the password manager's extension.
 
 ## Passwords: Security keys
 

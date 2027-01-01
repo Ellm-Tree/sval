@@ -12,22 +12,26 @@
  */
 
 import { usableSelector } from "moz-src:///browser/components/sval/SvalPageRulesChild.sys.mjs";
+import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
+const text = textFrom("sval/site.ftl");
+
+/** Each element's name, as a message of `sval/site.ftl`. */
 const NAMES = {
-  img: "Image",
-  picture: "Image",
-  a: "Link",
-  iframe: "Frame",
-  video: "Video",
-  audio: "Audio",
-  aside: "Sidebar",
-  nav: "Navigation",
-  header: "Header",
-  footer: "Footer",
-  section: "Section",
-  article: "Section",
-  button: "Button",
-  dialog: "Dialog",
+  img: "site-picker-element-image",
+  picture: "site-picker-element-image",
+  a: "site-picker-element-link",
+  iframe: "site-picker-element-frame",
+  video: "site-picker-element-video",
+  audio: "site-picker-element-audio",
+  aside: "site-picker-element-sidebar",
+  nav: "site-picker-element-navigation",
+  header: "site-picker-element-header",
+  footer: "site-picker-element-footer",
+  section: "site-picker-element-section",
+  article: "site-picker-element-section",
+  button: "site-picker-element-button",
+  dialog: "site-picker-element-dialog",
 };
 
 const MIN_SIDE = 8;
@@ -65,9 +69,13 @@ const NOT_IDENTIFYING = new Set([
  */
 export function nameOf(el) {
   if (el.getAttribute("role") === "dialog") {
-    return "Dialog";
+    return text(NAMES.dialog);
   }
-  return Object.hasOwn(NAMES, el.localName) ? NAMES[el.localName] : "Box";
+  return text(
+    Object.hasOwn(NAMES, el.localName)
+      ? NAMES[el.localName]
+      : "site-picker-element-box"
+  );
 }
 
 function classSelector(el) {

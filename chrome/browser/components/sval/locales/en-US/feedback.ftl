@@ -55,20 +55,20 @@ feedback-view = View
 feedback-back = Back
 feedback-view-meta = { $size } · exactly as sent
 feedback-view-meta-too-large = { $size } · too large to send
-feedback-crash-explanation = A crash snapshot is binary, so this shows what's in it. If it's sent, it's sent exactly as it is on disk.
+feedback-crash-explanation = A crash snapshot is binary, so this shows what's in the snapshot. If the snapshot is sent, it's sent exactly as it is on disk.
 # The names of a crash snapshot's facts, each with its value beside it.
 feedback-crash-size = Size
 feedback-crash-time = Time
 # The kind of process that crashed.
 feedback-crash-process = Process
 feedback-crash-id = Crash id
-# "It" is the process that crashed. The name of the list of libraries.
-feedback-crash-libraries-label = Libraries it had loaded
+# The name of the list of libraries the crashed process had loaded.
+feedback-crash-libraries-label = Libraries the process had loaded
 # Variables:
 #   $count (Number) - How many libraries.
-feedback-crash-libraries = Libraries it had loaded · { $count }
+feedback-crash-libraries = Libraries the process had loaded · { $count }
 # "extra.json" is a file's name.
-feedback-crash-annotations = Its annotations, sent with it as extra.json
+feedback-crash-annotations = The crash's annotations, sent with the snapshot as extra.json
 
 ## When a send fails
 ## Variables:
@@ -82,9 +82,9 @@ feedback-server-title = { -brand-short-name }'s feedback server had a problem
 feedback-server-body = feedback.sval.app answered with error { $status }. This is on { -brand-short-name }'s side. Try again in a few minutes.
 feedback-server-body-no-status = feedback.sval.app didn't answer. This is on { -brand-short-name }'s side. Try again in a few minutes.
 feedback-rejected-title = { -brand-short-name }'s feedback server didn't accept the report
-# "It" is the feedback server, named in the title above.
-feedback-rejected-body = It answered with error { $status }.
-feedback-rejected-body-no-status = It didn't accept the report.
+# Under feedback-rejected-title.
+feedback-rejected-body = The feedback server answered with error { $status }.
+feedback-rejected-body-no-status = The feedback server didn't accept the report.
 feedback-collect-title = Couldn't gather the report
 feedback-collect-body = { -brand-short-name } couldn't put together what's sent with your feedback.
 feedback-try-again = Try Again

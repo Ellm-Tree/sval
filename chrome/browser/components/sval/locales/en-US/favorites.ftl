@@ -11,5 +11,5 @@ sval-favorites-hint-already = Already in Favorites
 ## The question Sval asks before a link whose address is a script becomes a
 ## favorite. Cancel has focus.
 
-sval-favorites-bookmarklet-question = This favorite runs a script on whatever page you’re viewing when you open it. Add it?
+sval-favorites-bookmarklet-question = This favorite runs a script on whatever page you’re viewing when you open the favorite. Add this favorite?
 sval-favorites-bookmarklet-add = Add

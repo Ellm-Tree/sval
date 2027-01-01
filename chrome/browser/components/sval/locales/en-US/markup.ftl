@@ -108,7 +108,7 @@ markup-file-name-untitled = Markup Notes
 
 markup-clear-title = Clear Markup Notes on this page?
 markup-clear-body = { $count ->
-    [one] { $count } note and their replies will be deleted from every device.
+    [one] { $count } note and the note's replies will be deleted from every device.
    *[other] { $count } notes and their replies will be deleted from every device.
 }
 markup-clear-confirm = Clear

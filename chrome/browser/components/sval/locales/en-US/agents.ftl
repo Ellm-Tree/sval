@@ -29,7 +29,7 @@ agents-ask-uploads = Agent “{ $agent }” wants to upload files from this devi
 # The list of files follows. "Allow" and "Always allow" are the answers'
 # labels, and "as chosen below" is the choice agents-ask-uploads-covers names.
 #   $folders (String) - The files' folders, as a list of paths.
-agents-ask-uploads-detail = Allow sends these files only. Always allow also lets { $agent } send { $site } files from { $folders } without asking again, as chosen below. Hidden files still ask. Now it asks to send:
+agents-ask-uploads-detail = Allow sends these files only. Always allow also lets { $agent } send { $site } files from { $folders } without asking again, as chosen below. Hidden files still ask. Now { $agent } asks to send:
 agents-ask-uploads-always-allow = Always allow uploads
 agents-ask-uploads-always-deny = Always deny uploads
 agents-ask-uploads-always-allow-site = Always allow uploads to { $site }
@@ -39,12 +39,12 @@ agents-ask-uploads-covers = Always allow covers
 agents-ask-uploads-folder-only = This folder only
 agents-ask-uploads-subfolders = This folder and the folders inside it
 agents-ask-devtools = Agent “{ $agent }” wants to use developer tools on { $site }.
-agents-ask-devtools-detail = { $agent } can read the console messages and network traffic of { $site }'s pages, and run scripts on those pages. Console messages, network traffic, and scripts can all reach account details, sign-in codes, or what you type. { -brand-short-name } remembers your answer. You can change it in Settings › Agents.
-agents-ask-devtools-detail-site = { $agent } can read the console messages and network traffic of { $site }'s pages, and run scripts on those pages. Console messages, network traffic, and scripts can all reach account details, sign-in codes, or what you type. { -brand-short-name } remembers your answer for { $site }. You can change it in Settings › Agents.
+agents-ask-devtools-detail = { $agent } can read the console messages and network traffic of { $site }'s pages, and run scripts on those pages. Console messages, network traffic, and scripts can all reach account details, sign-in codes, or what you type. { -brand-short-name } remembers your answer. You can change your answer in Settings › Agents.
+agents-ask-devtools-detail-site = { $agent } can read the console messages and network traffic of { $site }'s pages, and run scripts on those pages. Console messages, network traffic, and scripts can all reach account details, sign-in codes, or what you type. { -brand-short-name } remembers your answer for { $site }. You can change your answer in Settings › Agents.
 agents-ask-markup = Agent “{ $agent }” wants to read and add Markup Notes on { $site }.
 agents-ask-remove-notes = Agent “{ $agent }” wants to remove Markup Notes it didn't add.
-agents-ask-remembered = { -brand-short-name } remembers your answer. You can change it in Settings › Agents.
-agents-ask-remembered-site = { -brand-short-name } remembers your answer for { $site }. You can change it in Settings › Agents.
+agents-ask-remembered = { -brand-short-name } remembers your answer. You can change your answer in Settings › Agents.
+agents-ask-remembered-site = { -brand-short-name } remembers your answer for { $site }. You can change your answer in Settings › Agents.
 
 ## A question about a link that opens another app. The link follows the
 ## detail.
@@ -75,17 +75,17 @@ agents-ask-app-always-deny-site = Always deny { $scheme } links from { $site }
 
 agents-ask-tools =
     { $count ->
-        [one] { $site } offers { $count } tool to agent “{ $agent }”: { $tools }. Let { $agent } see and use them?
-       *[other] { $site } offers { $count } tools to agent “{ $agent }”: { $tools }. Let { $agent } see and use them?
+        [one] { $site } offers { $count } tool to agent “{ $agent }”: { $tools }. Let { $agent } see and use the tool?
+       *[other] { $site } offers { $count } tools to agent “{ $agent }”: { $tools }. Let { $agent } see and use the tools?
     }
-agents-ask-tools-more = { $site } offers { $count } tools to agent “{ $agent }”: { $tools } and { $more } more. Let { $agent } see and use them?
+agents-ask-tools-more = { $site } offers { $count } tools to agent “{ $agent }”: { $tools } and { $more } more. Let { $agent } see and use the tools?
 agents-ask-tools-detail = { $site } wrote these tools and their descriptions. { -brand-short-name } still asks before a tool sends anything your settings for { $site } ask about.
-agents-ask-tool-call = Agent “{ $agent }” wants to use { $site }'s tool "{ $tool }".
-agents-ask-tool-call-detail = { $site }'s own code runs this tool, and it can do anything your account on { $site } can do. { $site } describes it as: { $description }
-agents-ask-tool-call-detail-undescribed = { $site }'s own code runs this tool, and it can do anything your account on { $site } can do. { $site } describes it as: (no description)
-agents-ask-tool-call-sends = It would send: { $sent }
-agents-ask-tool-always-allow = Always allow "{ $tool }"
-agents-ask-tool-always-allow-site = Always allow "{ $tool }" on { $site }
+agents-ask-tool-call = Agent “{ $agent }” wants to use { $site }'s tool “{ $tool }”.
+agents-ask-tool-call-detail = { $site }'s own code runs this tool, and the tool can do anything your account on { $site } can do. { $site } describes the tool as: { $description }
+agents-ask-tool-call-detail-undescribed = { $site }'s own code runs this tool, and the tool can do anything your account on { $site } can do. { $site } describes the tool as: (no description)
+agents-ask-tool-call-sends = The tool would send: { $sent }
+agents-ask-tool-always-allow = Always allow “{ $tool }”
+agents-ask-tool-always-allow-site = Always allow “{ $tool }” on { $site }
 agents-ask-tools-always-deny = Always deny this site's tools
 agents-ask-tools-always-deny-site = Always deny { $site }'s tools
 
@@ -98,7 +98,7 @@ agents-ask-tools-always-deny-site = Always deny { $site }'s tools
 
 agents-ask-writes = Agent “{ $agent }” is about to send:
 agents-ask-writes-detail = Clicking or typing in the page sent these requests. Allow them?
-agents-ask-writes-detail-late = A page the agent clicked or typed in sent these requests after it was done. Allow them?
+agents-ask-writes-detail-late = A page the agent clicked or typed in sent these requests after the agent was done. Allow them?
 # The last line of the list of requests.
 agents-ask-writes-more = and { $count } more
 agents-ask-writes-always-allow = Always allow writes
@@ -111,16 +111,16 @@ agents-ask-writes-always-deny-sites = Always deny writes on { $sites }
 ##   $agent (String) - The agent's name.
 
 agents-pair-question = Pair agent “{ $agent }” with { -brand-short-name }?
-agents-pair-detail = It gets its own window and Workspace, and it can browse there while you watch.
+agents-pair-detail = The agent gets a separate window and Workspace, and can browse in the Workspace while you watch.
 agents-pair-again = “{ $agent }” was paired before. Workspaces and permissions are kept from previous sessions.
 # A mark beside the kind of Workspace the agent will get.
 agents-pair-isolated-mark = Isolated
-agents-pair-asked-isolated = { $agent } asked for an isolated Workspace. It starts signed out of every site.
-agents-pair-asked-shared = { $agent } asked for a shared Workspace. It can use your sign-ins on every site.
+agents-pair-asked-isolated = { $agent } asked for an isolated Workspace. The agent starts signed out of every site.
+agents-pair-asked-shared = { $agent } asked for a shared Workspace. The agent can use your sign-ins on every site.
 # A checkbox under agents-pair-asked-isolated.
-agents-pair-use-sign-ins = Let it use my sign-ins instead
+agents-pair-use-sign-ins = Let the agent use my sign-ins instead
 # A checkbox under agents-pair-asked-shared.
-agents-pair-isolate = Isolate it instead, so it starts signed out
+agents-pair-isolate = Isolate the Workspace instead, so the agent starts signed out
 agents-pair-deny = Deny
 agents-pair-allow = Pair
 
@@ -147,7 +147,7 @@ agents-overlay-controlling = { $agent } is controlling this Workspace
 agents-overlay-controlling-said = { $agent } is controlling this Workspace.
 agents-overlay-stopped = You stopped { $agent }
 # Said to a screen reader. "Resume" is the label of agents-overlay-resume.
-agents-overlay-stopped-said = You stopped { $agent }. It can't act until you press Resume.
+agents-overlay-stopped-said = You stopped { $agent }. The agent can't act until you press Resume.
 # The agent handed its Workspace to the user.
 #   $asked (String) - What the agent says it needs, in the agent's words.
 agents-overlay-waiting = { $agent } is waiting for you: { $asked }
@@ -155,10 +155,10 @@ agents-overlay-waiting = { $agent } is waiting for you: { $asked }
 # "Take control" is the label of agents-overlay-take.
 agents-overlay-challenge = This page wants you to confirm you're human. Take control to do it.
 agents-overlay-take = Take control
-agents-overlay-take-tooltip = Pause the agent and use this Workspace yourself. Give it back to the agent when you're done.
+agents-overlay-take-tooltip = Pause the agent and use this Workspace yourself. Give the Workspace back to the agent when you're done.
 agents-overlay-stop = Stop agent
 agents-overlay-stop-label = Stop { $agent }
-agents-overlay-stop-tooltip = Stop the agent and end what it's doing. It can't act again until you press Resume.
+agents-overlay-stop-tooltip = Stop the agent and end what it's doing. The agent can't act again until you press Resume.
 agents-overlay-resume = Resume
 agents-overlay-resume-label = Resume { $agent }
 agents-overlay-resume-tooltip = Let the agent act in this Workspace again.
@@ -294,7 +294,7 @@ agents-retention-days =
 agents-retention-never = Never
 agents-webdriver-heading = WebDriver
 agents-webdriver-cookies-switch = Let WebDriver use your Workspaces' cookies
-agents-webdriver-cookies-description = { -brand-short-name } gives the tabs WebDriver opens a separate Workspace with separate cookies. With this setting on, WebDriver scripts get your logins.
+agents-webdriver-cookies-description = { -brand-short-name } gives the tabs WebDriver opens a separate Workspace with separate cookies. With this setting on, WebDriver scripts get your sign-ins.
 
 ## Settings › Agents: the AI apps { -brand-short-name } can connect itself
 ## to. "Connect", "Disconnect" and "Fix" are the buttons below.
@@ -303,9 +303,9 @@ agents-webdriver-cookies-description = { -brand-short-name } gives the tabs WebD
 
 agents-client-none = Not connected.
 agents-client-connected = Connected.
-agents-client-changed = This app has a { -brand-short-name } entry you changed. Connect replaces it.
-agents-client-moved = This app points to a { -brand-short-name } that has moved. Connect updates it.
-agents-client-broken = This app points to a { -brand-short-name } that isn't on this device. Fix points it to this { -brand-short-name }.
+agents-client-changed = This app has a { -brand-short-name } entry you changed. Connect replaces the entry.
+agents-client-moved = This app points to a { -brand-short-name } that has moved. Connect updates the app's entry.
+agents-client-broken = This app points to a { -brand-short-name } that isn't on this device. Fix points the app to this { -brand-short-name }.
 agents-client-missing = Not found on this device.
 agents-client-unreadable = { -brand-short-name } can't read this app's settings, so it leaves them as they are.
 agents-client-connect = Connect
@@ -319,8 +319,8 @@ agents-client-claude-code-connected = Claude Code is connected. Start a new Clau
 agents-client-claude-code-disconnected = Claude Code is disconnected. Start a new Claude Code session to stop it from using { -brand-short-name }.
 agents-client-claude-desktop-connected = Claude Desktop is connected. Quit and reopen Claude Desktop to use { -brand-short-name }.
 agents-client-claude-desktop-disconnected = Claude Desktop is disconnected. Quit and reopen Claude Desktop to stop it from using { -brand-short-name }.
-agents-client-chatgpt-connected = ChatGPT desktop app and Codex is connected. Restart the ChatGPT app or Codex to use { -brand-short-name }.
-agents-client-chatgpt-disconnected = ChatGPT desktop app and Codex is disconnected. Restart the ChatGPT app or Codex to stop it from using { -brand-short-name }.
+agents-client-chatgpt-connected = The ChatGPT desktop app and Codex are connected. Restart the ChatGPT app or Codex to use { -brand-short-name }.
+agents-client-chatgpt-disconnected = The ChatGPT desktop app and Codex are disconnected. Restart the ChatGPT app and Codex to stop both from using { -brand-short-name }.
 agents-client-cursor-connected = Cursor is connected. Restart Cursor to use { -brand-short-name }.
 agents-client-cursor-disconnected = Cursor is disconnected. Restart Cursor to stop it from using { -brand-short-name }.
 agents-client-mistral-connected = Mistral Vibe is connected. Start a new Vibe session to use { -brand-short-name }.
@@ -399,7 +399,7 @@ agents-page-unpair-section = Unpair
 agents-page-unpair-note = Unpairing disconnects the agent and deletes its permissions.
 agents-page-unpair = Unpair { $agent }
 agents-unpair-title = Unpair { $agent }?
-agents-unpair-body = { $agent } disconnects now, and { -brand-short-name } deletes its permissions. To use { -brand-short-name } again, it has to pair again.
+agents-unpair-body = { $agent } disconnects now, and { -brand-short-name } deletes the agent's permissions. To use { -brand-short-name } again, the agent has to pair again.
 agents-unpair-ok = Unpair
 #   $count (Number) - How many Workspaces the agent has.
 agents-unpair-delete-workspaces =
@@ -407,7 +407,7 @@ agents-unpair-delete-workspaces =
         [one] Also delete this agent's Workspace and the Workspace's tabs
        *[other] Also delete this agent's { $count } Workspaces and the Workspaces' tabs
     }
-agents-unpaired = Unpaired { $agent }. Its connection is closed.
+agents-unpaired = Unpaired { $agent }. The agent's connection is closed.
 # Stands where a Workspace's name would, for one with no name.
 agents-workspace-untitled = Untitled Workspace
 
@@ -435,7 +435,7 @@ agents-tools-off = Off
 agents-tools-ask = Ask
 agents-tools-on = On
 # Under the Site tools setting, for each of its answers.
-agents-tools-off-note = Off: This agent never sees any site's tools. { -brand-short-name } keeps its per-site settings and remembered tools.
+agents-tools-off-note = Off: This agent never sees any site's tools. { -brand-short-name } keeps this agent's per-site settings and remembered tools.
 agents-tools-ask-note = Ask: { -brand-short-name } asks you before every tool call this agent makes. A site's own rule below can allow or block that site's tools.
 agents-tools-on-note = On: Tool calls follow the site's access level. Remembered tools run without asking. A site's own rule below can allow or block that site's tools.
 # Stands for the Site tools setting while sites can't offer tools. The quoted
@@ -465,7 +465,7 @@ agents-rules-filter-changes-denied = Make changes denied
 agents-rules-filter-files = With a file, developer tools, or app rule
 agents-rules-filter-tools = Site tools allowed
 #   $query (String) - What the user typed in the search.
-agents-rules-no-match = No rules match "{ $query }".
+agents-rules-no-match = No rules match “{ $query }”.
 agents-rules-none-of-kind = No rules of this kind.
 agents-rules-clear = Clear
 #   $count (Number) - How many more rules the list holds.
@@ -637,7 +637,7 @@ agents-add-empty = Type a site, or paste an address from the agent's tab.
 agents-add-exists = { $name } already has a rule.
 agents-add-show-rule = Show the rule
 agents-add-covers-host = The rule covers { $name } and every address under it.
-agents-add-covers-suffix = The rule covers only { $site }. Each site under it, like example.{ $site }, has its own rules.
+agents-add-covers-suffix = The rule covers only { $site }. Each site under { $site }, like example.{ $site }, has its own rules.
 agents-add-covers-site = The rule covers { $site } and every address under it.
 agents-add-covers-site-example = The rule covers { $site } and every address under it, like www.{ $site }.
 agents-add-covers-site-unless = The rule covers { $site } and every address under it, unless an address has its own rule.
@@ -729,7 +729,7 @@ agents-tailnet-picked-devices =
 # Two or three of the counts above.
 #   $first, $second, $third (String)
 agents-tailnet-picked-two = { $first } and { $second }
-agents-tailnet-picked-three = { $first } and { $second } and { $third }
+agents-tailnet-picked-three = { $first }, { $second }, and { $third }
 agents-tailnet-tag-warning = Any device with this tag can connect, including devices added later.
 agents-tailnet-user-warning = This person's devices get the same access as your devices.
 
@@ -774,7 +774,7 @@ agents-tailnet-sites-remove-label = Remove { $site }
 #     as the language lists things with "and".
 agents-tailnet-site-summary = { $level }. Agents can { $allowed }.
 agents-tailnet-site-summary-none = { $level }. No downloads, uploads, or developer tools.
-agents-tailnet-site-can-download = download
+agents-tailnet-site-can-download = download files
 #   $folder (String) - A folder, as a path.
 agents-tailnet-site-can-upload = upload files from { $folder }
 agents-tailnet-site-can-devtools = use developer tools on the site
@@ -846,7 +846,7 @@ agents-clients-json =
     .aria-label = MCP configuration for { -brand-short-name }
 agents-clients-copy-json = Copy JSON
 agents-paired-heading = Paired agents
-agents-paired-off = Agent access is off. Turn it on to see and change your paired agents. { -brand-short-name } keeps their pairings and permissions.
+agents-paired-off = Agent access is off. Turn agent access on to see and change your paired agents. { -brand-short-name } keeps the agents' pairings and permissions.
 agents-paired-loading = Loading agents…
 # The name of the fold that holds the Tailscale connection's details.
 agents-tailnet-details =

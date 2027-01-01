@@ -42,10 +42,11 @@ import-term-favorites-meaning = Links you can open from any Workspace.
 ##   $title (String) - The row's name: a browser's, or a file's from
 ##     import-file-row-title.
 ##   $browser (String) - The browser's name, such as "Chrome".
+##   $kind (String) - import-source-bookmarks-file.
 
 # Stands where a browser's name would, for a bookmarks file.
 import-source-bookmarks-file = Bookmarks file
-# The name of a bookmarks file's row. $kind is import-source-bookmarks-file.
+# The name of a bookmarks file's row.
 import-file-row-title = { $kind } · { $file }
 # The names of the button that shows or hides what a row imports.
 import-row-hide-details = Hide { $title } details
@@ -126,7 +127,13 @@ import-summary-unread =
        *[other] { $summary }. Couldn't read { $count } profiles.
     }
 # Added to the line when the browser must be quit before it can be read.
-import-summary-held = { $summary } Quit { $browser }, then try again.
+import-summary-held = { $summary }. Quit { $browser }, then try again.
+# Both of the above.
+import-summary-unread-held =
+    { $count ->
+        [one] { $summary }. Couldn't read { $count } profile. Quit { $browser }, then try again.
+       *[other] { $summary }. Couldn't read { $count } profiles. Quit { $browser }, then try again.
+    }
 
 ## The line under the name of a browser whose details are hidden, saying
 ## what will be imported. The line lists up to three things: Workspaces,
@@ -167,7 +174,7 @@ import-folded-three = { $first } · { $second } · { $third }
 ##   $groups (Number) - How many groups or folders of tabs.
 
 # "Bookmark All Tabs…" is a command in the other browser.
-import-encrypted-note = { $browser } keeps open tabs encrypted, so those tabs don't import. To bring them: in { $browser }, choose Bookmark All Tabs…, then import that folder into a Workspace.
+import-encrypted-note = { $browser } keeps open tabs encrypted, so those tabs don't import. To bring the open tabs: in { $browser }, choose Bookmark All Tabs…, then import that folder into a Workspace.
 # The heading over the list of Workspaces to import.
 import-windows-title = Workspaces
 import-windows-title-spaces = Each Space becomes a Workspace

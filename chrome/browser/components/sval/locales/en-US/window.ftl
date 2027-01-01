@@ -121,23 +121,23 @@ toolbar-set-records = Downloads and history
 toolbar-javascript-unavailable = JavaScript (only on websites)
 toolbar-javascript-site =
     { $state ->
-        [on] JavaScript: on. Click to turn it off for this site and reload.
-       *[off] JavaScript: off. Click to turn it on for this site and reload.
+        [on] JavaScript: on. Click to turn JavaScript off for this site and reload.
+       *[off] JavaScript: off. Click to turn JavaScript on for this site and reload.
     }
 toolbar-javascript-host =
     { $state ->
-        [on] JavaScript: on. Click to turn it off for { $host } and reload.
-       *[off] JavaScript: off. Click to turn it on for { $host } and reload.
+        [on] JavaScript: on. Click to turn JavaScript off for { $host } and reload.
+       *[off] JavaScript: off. Click to turn JavaScript on for { $host } and reload.
     }
 toolbar-javascript-rule-site =
     { $state ->
-        [on] JavaScript: on for this site by your rule. Click to turn it off and reload.
-       *[off] JavaScript: off for this site by your rule. Click to turn it on and reload.
+        [on] JavaScript: on for this site by your rule. Click to turn JavaScript off and reload.
+       *[off] JavaScript: off for this site by your rule. Click to turn JavaScript on and reload.
     }
 toolbar-javascript-rule-host =
     { $state ->
-        [on] JavaScript: on for { $host } by your rule. Click to turn it off and reload.
-       *[off] JavaScript: off for { $host } by your rule. Click to turn it on and reload.
+        [on] JavaScript: on for { $host } by your rule. Click to turn JavaScript off and reload.
+       *[off] JavaScript: off for { $host } by your rule. Click to turn JavaScript on and reload.
     }
 toolbar-javascript-private =
     { $state ->
@@ -211,7 +211,7 @@ shortcuts-toggle-selected = Select or deselect the row
 shortcuts-clear-selection = Clear the selection
 shortcuts-go-to-row-by-name = Go to a row by its name
 # Stands where the keys would, for shortcuts-go-to-row-by-name.
-shortcuts-type-first-letters = Type its first letters
+shortcuts-type-first-letters = Type the name's first letters
 shortcuts-open-group = Open a group
 shortcuts-close-group = Close a group, or go to the row's group
 shortcuts-activate-row = Show the tab, or open or close the group
@@ -351,8 +351,8 @@ favorites-menu-delete-folder-title = Delete the “{ $name }” folder?
 # "Undo" is the label of favorites-menu-undo.
 favorites-menu-delete-folder-body =
     { $count ->
-        [one] It holds { $count } favorite. Undo in this menu brings them back.
-       *[other] It holds { $count } favorites. Undo in this menu brings them back.
+        [one] The folder holds { $count } favorite. Undo in this menu brings the favorite back.
+       *[other] The folder holds { $count } favorites. Undo in this menu brings the favorites back.
     }
 favorites-menu-delete-folder-confirm = Delete folder
 favorites-menu-new-folder-title = New folder
@@ -653,11 +653,11 @@ quick-peek-close-tooltip = Close ({ $key })
 # Names the pin whose link the Quick Peek shows.
 #   $name (String) - The pin's name, such as "Gmail", drawn in bold.
 quick-peek-from = From { $name }
-# The tooltips of quick-peek-open-in-split. "It" is the Quick Peek's page.
-quick-peek-split-new = Show it next to this tab in a Split
-quick-peek-split-join = Add it to this Split
+# The tooltips of quick-peek-open-in-split. "This page" is the Quick Peek's.
+quick-peek-split-new = Show this page next to this tab in a Split
+quick-peek-split-join = Add this page to this Split
 quick-peek-split-full = Split View holds { $count } pages, and this Split is full
-quick-peek-split-pin = You cannot create a Split because the page you opened this from is a Pin
+quick-peek-split-pin = You can't create a Split because the page you opened this Quick Peek from is a pin
 
 ## The History panel, in the window's sidebar
 

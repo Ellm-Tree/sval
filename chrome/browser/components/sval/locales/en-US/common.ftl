@@ -234,14 +234,14 @@ home-search =
 # The name of the button that searches for what the field holds.
 home-search-go =
     .aria-label = Go
-# The name of the row of Favorites.
+# The name of the row of pins.
 home-favorites-row =
-    .aria-label = Favorites
-# Shown in place of the row while the Workspace has no pinned tab.
-home-favorites-empty = Pinned tabs in this Workspace show up here.
+    .aria-label = Pins
+# Shown in place of the row while the Workspace has no pin.
+home-favorites-empty = Pins in this Workspace show up here.
 # The button in an open folder that opens every favorite the folder holds.
 home-favorites-open-all = Open all
 home-favorites-folder-empty = This folder is empty.
 # The switch at the page's foot that shows or hides the row.
 home-favorites-switch = Show Pins
-home-private-note = Private window. { -brand-short-name } keeps no history, and doesn't remember or sync any of its tabs. Cookies and site data last until you close the private window.
+home-private-note = Private window. { -brand-short-name } keeps no history, and doesn't remember or sync any of this window's tabs. Cookies and site data last until you close the private window.

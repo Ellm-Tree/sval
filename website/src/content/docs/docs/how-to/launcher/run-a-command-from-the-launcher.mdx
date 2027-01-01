@@ -4,6 +4,8 @@ description: Type part of a command's name to make a Workspace, move a tab, spli
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Until from "../../../../../components/docs/Until.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 Besides opening pages, the Launcher runs Sval's commands. Type a few
 letters of what you want to do, then pick the command from the list.
@@ -45,7 +47,7 @@ name, then select
   Split.
 
 - A command with its own shortcut shows the shortcut in the line under the
-  list, next to **Runs it from anywhere**.
+  list, next to <Until v="0.1.0-rc.18">**Runs it from anywhere**</Until><Since v="0.1.0-rc.18">**Runs this command from anywhere**</Since>.
 
 - The Sval Commands section lists up to 3 commands. The full list of
   commands is in [Address bar and Launcher](/docs/reference/launcher/#commands).

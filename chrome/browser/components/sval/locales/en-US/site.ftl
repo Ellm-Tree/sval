@@ -78,8 +78,8 @@ site-protection-name-trackers-ads-fingerprinters =
 # What is wrong with the connection, then what the protections did.
 site-protection-name-http = Connection not secure. { $protections }
 site-protection-name-mixed = Parts of this page aren't secure. { $protections }
-site-protection-name-exception = You trust this site's certificate. { -brand-short-name } couldn't verify it. { $protections }
-site-protection-name-dangerous = Dangerous site. { -brand-short-name } blocked it.
+site-protection-name-exception = You trust this site's certificate. { -brand-short-name } couldn't verify the certificate. { $protections }
+site-protection-name-dangerous = Dangerous site. { -brand-short-name } blocked this site.
 site-protection-name-cert-error = Certificate error. { -brand-short-name } didn't load the page.
 site-protection-name-https-only-error = Connection not secure. { -brand-short-name } didn't load the page.
 site-protection-name-net-error = Page not loaded.
@@ -199,7 +199,7 @@ site-connection-card-cert-error-body = { -brand-short-name } couldn't verify thi
 site-connection-card-https-only-error-title = { -brand-short-name } didn't load this page
 site-connection-card-https-only-error-body = This site doesn't offer a secure connection, and HTTPS-Only Mode is on.
 site-connection-card-dangerous-title = { -brand-short-name } blocked this site
-site-connection-card-dangerous-body = It's reported to steal information or install harmful software.
+site-connection-card-dangerous-body = This site is reported to steal information or install harmful software.
 
 ## The connection's details, which the connection's line opens: a title and
 ## a line under it.
@@ -211,7 +211,7 @@ site-connection-view-secure-sub = This is { $site }, and what you send is encryp
 site-connection-view-mixed-title = Parts of this page aren't secure
 site-connection-view-mixed-sub = The page is encrypted, but some of its images or media are not.
 site-connection-view-exception-title = You trust this certificate
-site-connection-view-exception-sub = { -brand-short-name } couldn't verify it. You added an exception for this site.
+site-connection-view-exception-sub = { -brand-short-name } couldn't verify the certificate. You added an exception for this site.
 site-connection-view-http-title = Connection not secure
 site-connection-view-http-sub = { $site } doesn't use HTTPS. Anything you send can be read on the network.
 site-connection-view-cert-error-title = Certificate error
@@ -372,8 +372,8 @@ site-controls-live-xr = VR headset: in use. Click for site settings.
 site-controls-live-serial = Serial device: in use. Click for site settings.
 site-controls-location-asking = Location: this site is asking. The prompt is open.
 site-controls-location-waiting = Location: this site is asking. Click to answer.
-site-controls-location-live = Location: in use. Click to block it on this site and reload the page.
-site-controls-location-blocked = Location: blocked. This page tried to use it. Click to allow it on this site and reload the page.
+site-controls-location-live = Location: in use. Click to block location on this site and reload the page.
+site-controls-location-blocked = Location: blocked. This page tried to use your location. Click to allow location on this site and reload the page.
 
 ## The mark beside the address while a site asks for a permission. One
 ## sentence for each thing asked for, one after another.
@@ -425,10 +425,10 @@ site-menu-unmute-microphone = Unmute microphone
 
 site-menu-colorshift-heading = Colorshift
 site-menu-colorshift-sub = Change this site's colors, theme, and font
-site-menu-colorshift-off-private = Off in private windows, because it saves your changes.
+site-menu-colorshift-off-private = Off in private windows, because Colorshift saves your changes.
 site-menu-address-heading = Address
 # Under "Copy Clean Address": the page's address has tracking parameters.
-site-menu-clean-address-tracked = Without its tracking parameters
+site-menu-clean-address-tracked = Without the tracking parameters
 site-menu-clean-address-untracked = No tracking parameters { -brand-short-name } knows of
 site-menu-markup-heading = Markup
 site-menu-markup-create = Create Markup
@@ -444,7 +444,7 @@ site-menu-remove-label = Remove from this site…
 # rule is saved for.
 site-menu-remove-label-choice = Remove an element…
 site-menu-remove-sub = Every time you visit
-site-menu-remove-off-private = Off in private windows, because it saves a rule.
+site-menu-remove-off-private = Off in private windows, because removing an element saves a rule.
 site-menu-snip-label = Snip…
 site-menu-snip-sub = Until you reload
 
@@ -502,9 +502,8 @@ site-menu-javascript-label = JavaScript on this site
 site-menu-javascript-label-scope = JavaScript on { $scope }
 site-menu-javascript-on = JavaScript is on
 site-menu-javascript-off = JavaScript is off
-# "it" is JavaScript.
-site-menu-javascript-note = Turning it off breaks some sites.
-site-menu-javascript-private = A private window can't change it.
+site-menu-javascript-note = Turning JavaScript off breaks some sites.
+site-menu-javascript-private = A private window can't change this setting.
 site-menu-links-heading = Links
 site-menu-keep-links = Keep links in this tab
 site-menu-keep-links-note = Links between { $scope } pages can't open a new tab or window.
@@ -654,7 +653,7 @@ site-style-has-colorshift = This site has a Colorshift.
 ##   $percent (Number) - How far a slider is from its middle, from 1 to 100.
 
 site-style-color = Color
-site-style-wheel-line = Drag the big dot to tint the page. The farther it is from the middle, the stronger the tint.
+site-style-wheel-line = Drag the big dot to tint the page. The farther the dot is from the middle, the stronger the tint.
 # The name of the dot that tints the page's light colors.
 site-style-light-colors = Light colors
 # The name of the dot that tints the page's dark colors.
@@ -769,13 +768,32 @@ site-style-summary-font =
 site-picker-remove-title = Click what you want to remove
 # Beside the Enter key in the bar: what pressing the key does.
 site-picker-remove-choose = Choose
-# Goes before the name of the element under the pointer, as in "Remove image".
-site-picker-remove-verb = Remove
+# The label on the element under the pointer, as in "Remove Image".
+#   $element (String) - One of the site-picker-element messages below.
+site-picker-remove-verb = Remove { $element }
 site-picker-snip-title = Click what you want to snip
 # Beside the Enter key in the bar: what pressing the key does.
 site-picker-snip-choose = Snip
-# Goes before the name of the element under the pointer, as in "Snip image".
-site-picker-snip-verb = Snip
+# The label on the element under the pointer, as in "Snip Image".
+#   $element (String) - One of the site-picker-element messages below.
+site-picker-snip-verb = Snip { $element }
+
+## The kinds of element the label and the slider name.
+
+site-picker-element-image = Image
+site-picker-element-link = Link
+site-picker-element-frame = Frame
+site-picker-element-video = Video
+site-picker-element-audio = Audio
+site-picker-element-sidebar = Sidebar
+site-picker-element-navigation = Navigation
+site-picker-element-header = Header
+site-picker-element-footer = Footer
+site-picker-element-section = Section
+site-picker-element-button = Button
+site-picker-element-dialog = Dialog
+# Any other element.
+site-picker-element-box = Box
 
 ## Remove from this site: the card that shows once an element is chosen.
 ## Variables:
@@ -813,7 +831,7 @@ site-picker-remove = Remove
 ## The message shown over the page once an element is removed or snipped
 
 site-picker-removed-from = Removed from { $site }
-site-picker-snipped = Snipped. Reload brings it back.
+site-picker-snipped = Snipped. Reload brings the element back.
 # "Remove from this site" is the command's name in the site menu.
 site-picker-refused-other = Remove from this site is off here.
 
@@ -937,13 +955,13 @@ site-fp-group-appearance = Appearance
 site-fp-accent-label = OS accent color hidden
 site-fp-accent-note = Sites get a standard accent color. Form controls won't match your system color.
 site-fp-a11y-hidden-label = Reduced transparency and inverted colors hidden
-site-fp-a11y-hidden-note = Sites can't tell these system settings are on, so they won't adapt to them.
+site-fp-a11y-hidden-note = Sites can't tell these system settings are on, so sites won't adapt to the settings.
 site-fp-srgb-label = sRGB and standard range
 site-fp-srgb-note = Reports a standard display. HDR and wide-color images show in standard color.
 site-fp-sys-colours-label = Stand-in system colors
 site-fp-sys-colours-note = Sites get standard system colors. Some controls may look off-theme.
 site-fp-motion-label = Reduced motion and contrast hidden
-site-fp-motion-note = Sites can't see that you asked for reduced motion or more contrast. If you rely on these, leave this off, because sites won't honor them.
+site-fp-motion-note = Sites can't see that you asked for reduced motion or more contrast. If you rely on reduced motion or more contrast, leave this off, because sites won't honor either setting.
 
 ## The fingerprinting settings in the group "Screen and window"
 
@@ -1045,9 +1063,9 @@ site-fp-encrypted-dns-note = { -brand-short-name } looks sites up through an enc
 
 site-fp-group-signals = Privacy signals
 site-fp-gpc-label = Global Privacy Control
-site-fp-gpc-note = Tells sites not to sell or share your data. In some places the law requires them to honor it.
+site-fp-gpc-note = Tells sites not to sell or share your data. In some places the law requires sites to honor the request.
 site-fp-dnt-label = Do Not Track
-site-fp-dnt-note = Asks sites not to track you. Nothing requires them to honor it, and few do.
+site-fp-dnt-note = Asks sites not to track you. Nothing requires sites to honor the request, and few do.
 
 ## The fingerprinting settings in the group "Compatibility"
 

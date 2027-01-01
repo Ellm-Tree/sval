@@ -390,7 +390,11 @@
       const { answer } = this._ask(
         {
           title: text("settings-blocking-trust-title", { name }),
-          body: text("settings-blocking-trust-warning"),
+          body: text(
+            mine
+              ? "settings-blocking-trust-warning-filters"
+              : "settings-blocking-trust-warning"
+          ),
           ok: mine
             ? text("settings-blocking-trust-ok-filters")
             : text("settings-blocking-trust-ok-list"),

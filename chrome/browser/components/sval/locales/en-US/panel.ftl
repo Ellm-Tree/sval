@@ -385,7 +385,8 @@ panel-tab-switcher-previous = Previous
 panel-tab-switcher-browse = Browse
 # Letting go of the Control key switches to the tab, as in "Release ⌃
 # Switch".
-#   $key - The Control key, drawn as a key cap.
+#   $key - The Control key, drawn as a key cap. The key cap can stand
+#     anywhere in the message, at either end included.
 panel-tab-switcher-release-to-switch = Release { $key } Switch
 panel-tab-switcher-switch = Switch
 panel-tab-switcher-cancel = Cancel
@@ -418,11 +419,10 @@ panel-undo-deleted-workspace = Deleted the “{ $name }” Workspace
 
 panel-rename-title-workspace = Rename Workspace
 panel-rename-title-group = Rename group
-panel-rename-title-tab = Rename tab
 panel-rename-tab-title = Rename Tab
 panel-rename-tab-body = A tab with no name shows its page’s title.
 panel-rename-split-title = Rename Split
-panel-rename-split-body = If it has no name, the Split shows its pages’ titles.
+panel-rename-split-body = A Split with no name shows its pages’ titles.
 # The label of a name's text field.
 panel-name-field = Name
 panel-rename-confirm = Rename
@@ -541,14 +541,14 @@ panel-agent-on-device = { $agent } · { $device }
 panel-delete-workspace-title = Delete the “{ $name }” Workspace?
 panel-delete-workspace-body-tabs =
     { $count ->
-        [one] The { $count } tab inside it will close too.
-       *[other] The { $count } tabs inside it will close too.
+        [one] The { $count } tab inside the Workspace will close too.
+       *[other] The { $count } tabs inside the Workspace will close too.
     }
 # Shown for a Workspace that holds groups and no tabs.
 panel-delete-workspace-body-groups =
     { $count ->
-        [one] The { $count } group inside it will close too.
-       *[other] The { $count } groups inside it will close too.
+        [one] The { $count } group inside the Workspace will close too.
+       *[other] The { $count } groups inside the Workspace will close too.
     }
 
 ## The dialogs that confirm isolating a Workspace or a tab, and stopping.
@@ -558,10 +558,10 @@ panel-delete-workspace-body-groups =
 ##   $site (String) - The tab's site, such as "example.com".
 
 panel-isolate-workspace-title = Isolate the “{ $name }” Workspace?
-panel-isolate-workspace-body = Sites in it won’t see your sign-ins from other Workspaces. Every tab in it reloads, and you’ll need to sign in again on sites you use here.
+panel-isolate-workspace-body = Sites in the Workspace won’t see your sign-ins from other Workspaces. Every tab in the Workspace reloads, and you’ll need to sign in again on sites you use here.
 panel-isolate-workspace-confirm = Isolate Workspace
 panel-share-workspace-title = Stop isolating the “{ $name }” Workspace?
-panel-share-workspace-body = Its tabs will share sign-ins with your other Workspaces. Every tab in it reloads, and sign-ins and site data kept only here are deleted.
+panel-share-workspace-body = The Workspace’s tabs will share sign-ins with your other Workspaces. Every tab in the Workspace reloads, and sign-ins and site data kept only here are deleted.
 panel-share-workspace-confirm = Stop isolating
 panel-isolate-tab-title = Isolate this tab?
 panel-isolate-tab-body = An isolated tab keeps sign-ins apart from the Workspace.
@@ -604,8 +604,8 @@ panel-move-across-body-from-isolated =
     }
 panel-move-across-body-separate =
     { $count ->
-        [one] It reloads in “{ $name }”, which has separate sign-ins. You may need to sign in again.
-       *[other] They reload in “{ $name }”, which has separate sign-ins. You may need to sign in again.
+        [one] This tab reloads in “{ $name }”, which has separate sign-ins. You may need to sign in again.
+       *[other] The { $count } tabs reload in “{ $name }”, which has separate sign-ins. You may need to sign in again.
     }
 
 ## The dialog that confirms handing tabs to an AI app's agent.

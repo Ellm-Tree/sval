@@ -81,6 +81,7 @@ ChromeUtils.defineLazyGetter(
   "l10n",
   () =>
     new Localization([
+      "branding/brand.ftl",
       "browser/browser.ftl",
       "toolkit/branding/brandings.ftl",
       "sval/launcher.ftl",

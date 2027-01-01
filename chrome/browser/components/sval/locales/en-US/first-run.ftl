@@ -171,9 +171,9 @@ first-run-cloud-not-kept = { -brand-short-name } couldn't save the { $name } sig
 ##   $folder (String) - The folder's name.
 
 first-run-join-code-heading = Type the code from your other device
-# "Settings", "Sync and devices", "Devices" and "Add a device…" are labels
+# "Settings", "Sync and devices", "Your devices" and "Add a device…" are labels
 # in { -brand-short-name }'s Settings.
-first-run-join-code-body = On your other device, open Settings › Sync and devices › Devices › Add a device… This will show a code.
+first-run-join-code-body = On your other device, go to Settings › Sync and devices › Your devices and choose Add a device… to show a code.
 first-run-code-label = Code
 first-run-code-wrong = That code didn't work. Check the code on your other device and type it again.
 first-run-waiting-for-service = Waiting for { $service } to sync from your other device…
@@ -182,7 +182,7 @@ first-run-waiting-note-service = This can take a few minutes. Your other device 
 first-run-waiting-note = Your other device must also save to { $folder }.
 first-run-use-backup = Restore from a backup
 first-run-join-backup-heading = Type your backup key
-first-run-join-backup-body = { -brand-short-name } showed you this key when you set up sync. Look for it in your password manager or in the file or printout you saved.
+first-run-join-backup-body = { -brand-short-name } showed you this key when you set up sync. Look for the key in your password manager or in the file or printout you saved.
 first-run-backup-label = Backup key
 first-run-adopting = Opening your tabs and settings…
 first-run-joined = Your tabs and settings are here.
@@ -193,14 +193,14 @@ first-run-problem-gone = The folder isn't there anymore. If the folder is on a n
 first-run-problem-denied = { -brand-short-name } doesn't have permission to change files in the folder.
 first-run-problem-offline = { -brand-short-name } can't read the folder. If the folder is on a network drive, check that you're connected to the network.
 first-run-problem-too-large = { -brand-short-name } can't open a file in the folder because the file is too large.
-first-run-problem-bug = { -brand-short-name } can't open your tabs and settings. This is a problem in { -brand-short-name }. Send a report so it can be fixed.
+first-run-problem-bug = { -brand-short-name } can't open your tabs and settings. This is a problem in { -brand-short-name }. Send a report so the problem can be fixed.
 
 ## Importing from another browser
 
 first-run-import-heading = Bring your info from another browser
 first-run-import-body = Your open tabs arrive in Workspaces. Each profile or Space becomes a { -brand-short-name } Workspace. Your bookmarks go into the { -brand-short-name } Favorites menu.
 # Arc is another browser, which gives each of its users a card.
-first-run-import-arc-card = Your Arc card comes too, along with your years in Arc. You can see it when setup finishes.
+first-run-import-arc-card = Your Arc card comes too, along with your years in Arc. You can see the card when setup finishes.
 
 ## The first Workspace
 
@@ -219,7 +219,7 @@ first-run-search-heading = Choose a search engine
 first-run-search-join-body = Your other device uses { $engine }, so { -brand-short-name } defaulted to it here.
 first-run-search-detail-ddg = Doesn't track you. Ads match only what you search for.
 first-run-search-detail-startpage = Google's results, without Google tracking you.
-first-run-search-detail-brave = Its own results. Doesn't build a profile of you.
+first-run-search-detail-brave = Brave's own results. Doesn't build a profile of you.
 first-run-search-detail-kagi = Paid, with no ads. You can rank sites higher or lower.
 first-run-search-detail-google = The most results. Tracks you to show ads.
 first-run-search-detail-bing = Microsoft's search. Tracks you to show ads.
@@ -253,9 +253,9 @@ first-run-password-manager-heading = Which password manager do you use?
 first-run-password-manager-body = { -brand-short-name } doesn't keep your passwords. Choose your password manager, and { -brand-short-name } will install the extension for it.
 # The last choice, after the password managers' names.
 first-run-password-manager-none = None of these
-# "Settings", "Privacy and protection" and "Password manager" are labels in
+# "Settings", "Passwords" and "Password manager" are labels in
 # { -brand-short-name }'s Settings.
-first-run-password-manager-none-detail = No password extensions installed. You can choose one later in Settings › Privacy and protection › Password manager.
+first-run-password-manager-none-detail = No password extensions installed. You can choose one later in Settings › Passwords › Password manager.
 
 ## The last step's settings. Each has a title, a line of explanation and
 ## the choices.
@@ -297,10 +297,10 @@ first-run-more-direct-sync-text = Sync your Workspaces directly with your other 
 ##   $browsers (String) - A list of browsers' names, such as "Arc and Chrome".
 
 first-run-welcome-heading = Welcome, { $title }.
-first-run-welcome-card = Welcome to { -brand-short-name }! This is your { -brand-short-name } Card, a fun memento for joining { -brand-short-name }. We hope you enjoy it. Please give us feedback if you have any.
+first-run-welcome-card = Welcome to { -brand-short-name }! This is your { -brand-short-name } Card, a fun memento for joining { -brand-short-name }. We hope you enjoy your { -brand-short-name } Card. Please give us feedback if you have any.
 # For someone who imported from Arc, another browser, which had a card of
 # its own.
-first-run-welcome-card-arc = Welcome to { -brand-short-name }! This is your { -brand-short-name } Card, a fun memento for joining { -brand-short-name }. As a previous user of Arc, we carried your Arc Card details over. We hope you enjoy it. Please give us feedback if you have any.
+first-run-welcome-card-arc = Welcome to { -brand-short-name }! This is your { -brand-short-name } Card, a fun memento for joining { -brand-short-name }. As a previous user of Arc, we carried your Arc Card details over. We hope you enjoy your { -brand-short-name } Card. Please give us feedback if you have any.
 first-run-welcome-sync-new = Your tabs are only stored on this device for now.
 first-run-welcome-sync-join = Your Workspaces sync with your other device through the folder you chose.
 first-run-welcome-sync-here = Your Workspaces sync through the folder you chose.

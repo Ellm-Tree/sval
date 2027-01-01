@@ -321,13 +321,13 @@ class PickerOverlay {
         ? {
             title: text("site-picker-snip-title"),
             choose: text("site-picker-snip-choose"),
-            verb: text("site-picker-snip-verb"),
+            label: element => text("site-picker-snip-verb", { element }),
             icon: "scissors",
           }
         : {
             title: text("site-picker-remove-title"),
             choose: text("site-picker-remove-choose"),
-            verb: text("site-picker-remove-verb"),
+            label: element => text("site-picker-remove-verb", { element }),
             icon: "eraser",
           },
       snip: this.#snip,

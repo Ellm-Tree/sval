@@ -4,6 +4,8 @@ description: Pick the level of ad and tracker blocking, from none to strict.
 ---
 
 import Screenshot from "../../../../../components/Screenshot.astro";
+import Until from "../../../../../components/docs/Until.astro";
+import Since from "../../../../../components/docs/Since.astro";
 
 Sval blocks ads and trackers with filter lists. The level you choose decides
 which lists Sval uses.
@@ -63,7 +65,7 @@ effect the next time a page loads.
 
 - **Couldn't load this list today.** The list's publisher didn't answer.
   Sval keeps using the copy it last downloaded.
-- **Couldn't load this list. Nothing from it is blocked yet.** Sval has never
+- <Until v="0.1.0-rc.18">**Couldn't load this list. Nothing from it is blocked yet.**</Until><Since v="0.1.0-rc.18">**Couldn't load this list. Nothing from this list is blocked yet.**</Since> Sval has never
   downloaded the list. Sval tries again by itself.
 
 - **A site breaks after you choose Strict.** Turn off protections for that

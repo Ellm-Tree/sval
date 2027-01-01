@@ -3,6 +3,9 @@ title: Sign in to Kagi
 description: Sign in to Kagi so your searches work in normal windows, and let private windows search with Privacy Pass.
 ---
 
+import Until from "../../../../../components/docs/Until.astro";
+import Since from "../../../../../components/docs/Since.astro";
+
 Kagi is a paid search engine, so you need to be signed in to search with
 Kagi. In normal windows, Sval signs in with your Kagi account. In private
 windows, Sval signs in with Privacy Pass. Privacy Pass shows Kagi you're a
@@ -49,7 +52,7 @@ links your private searches to your account.
 
 ## If something goes wrong
 
-- **That's not a Kagi Session Link. Copy it again from Kagi.** The text
+- <Until v="0.1.0-rc.18">**That's not a Kagi Session Link. Copy it again from Kagi.**</Until><Since v="0.1.0-rc.18">**That's not a Kagi Session Link. Copy the link again from Kagi.**</Since> The text
   you pasted isn't a Session Link. Copy the whole link from Kagi and paste
   it again.
 

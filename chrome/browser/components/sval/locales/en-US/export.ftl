@@ -37,7 +37,7 @@ export-workspaces =
 export-favorites = Favorites
 export-history = History
 # Shown when export-target-complete is chosen.
-export-complete-note = The file holds everything { -brand-short-name } keeps on this device, decrypted to plain JSON: Workspaces, Favorites, history, and settings. It doesn't include any key.
+export-complete-note = The file holds everything { -brand-short-name } keeps on this device, decrypted to plain JSON: Workspaces, Favorites, history, and settings. The file doesn't include any key.
 export-cancel = Cancel
 # The button that picks where to save the file.
 export-confirm = Export…
@@ -49,24 +49,24 @@ export-confirm = Export…
 
 export-notice-chrome = In Chrome, choose Bookmarks and lists › Import bookmarks and settings, then Bookmarks HTML file, and pick this file.
 export-notice-edge = In Edge, open Settings › Profiles › Import browser data, choose Favorites or bookmarks HTML file, and pick this file.
-export-notice-edge-open = To open a Workspace as a tab group, right-click its folder and choose Open all in new tab group. To make it an Edge workspace, open the folder in a new window and choose Create workspace.
+export-notice-edge-open = To open a Workspace as a tab group, right-click its folder and choose Open all in new tab group. To make the Workspace an Edge workspace, open the folder in a new window and choose Create workspace.
 export-notice-brave = In Brave, choose Bookmarks › Import bookmarks and settings, then Bookmarks HTML file, and pick this file.
 export-notice-vivaldi = In Vivaldi, choose File › Import from applications or files, then Bookmarks HTML file, and pick this file.
 export-notice-opera = In Opera, open Settings › Import bookmarks and settings, choose Bookmarks HTML file, and pick this file.
 export-notice-arc = Arc imports only from another browser, so import this file into Chrome first: Bookmarks and lists › Import bookmarks and settings › Bookmarks HTML file. Then import from Chrome in Arc.
 export-notice-dia = Dia imports only from another browser, so import this file into Chrome first: Bookmarks and lists › Import bookmarks and settings › Bookmarks HTML file. Then import from Chrome in Dia.
-export-notice-firefox = In Firefox, open Settings › General › Import Data, choose Import from a file, then Bookmarks (HTML or JSON), and pick this file.
-export-notice-zen = In Zen, open Settings › General › Import Data, choose Import from a file, then Bookmarks (HTML or JSON), and pick this file.
+export-notice-firefox = In Firefox, open Settings › General › Import data, choose Bookmarks from HTML file, and pick this file.
+export-notice-zen = In Zen, open Settings › General › Import data, choose Bookmarks from HTML file, and pick this file.
 export-notice-safari = In Safari, choose File › Import Browsing Data from File or Folder, and pick this file.
 export-notice-safari-open = To open a Workspace as a Tab Group, Control-click its folder and choose Open in New Tab Group.
 export-notice-other = Import this file from your browser's bookmarks settings, where it offers a bookmarks HTML file.
 export-notice-other-open = Each Workspace is a folder, with its groups as folders inside it.
 export-notice-complete = This file holds everything { -brand-short-name } keeps, as plain JSON, with a README describing it.
-export-notice-complete-keep = It is not encrypted, so keep it somewhere only you can reach.
+export-notice-complete-keep = This file is not encrypted, so keep it somewhere only you can reach.
 # For Chrome and Brave.
 export-notice-open-tab-group = To open a Workspace as a tab group, right-click its folder and choose Open all in new tab group.
 # For Vivaldi and Opera.
-export-notice-folder-of-tabs = Each Workspace is a folder of its tabs. Open a folder to get them back.
+export-notice-folder-of-tabs = Each Workspace is a folder of its tabs. Open a folder to get the tabs back.
 # For Arc and Dia.
 export-notice-arrives-as-folder = Each Workspace arrives as a folder of its tabs.
 # For Firefox and Zen.
