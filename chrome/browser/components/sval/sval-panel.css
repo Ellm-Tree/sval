@@ -5193,7 +5193,6 @@ browser[sval-agent-layer] {
    and paints the active look from the first (`browser-shared.css`). */
 :root[data-sval-not-yet-active] {
   --inactive-window-transition: 0s;
-  --inactive-titlebar-opacity: 1;
   --toolbox-background-color-inactive: var(--toolbox-background-color);
   --toolbox-text-color-inactive: var(--toolbox-text-color);
 }

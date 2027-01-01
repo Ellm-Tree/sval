@@ -220,3 +220,36 @@ add_task(async function an_old_layout_keeps_pinned_buttons_in_new_windows() {
     "and Back where the header puts it"
   );
 });
+
+add_task(async function buttons_look_the_same_when_the_window_loses_focus() {
+  const widgetId = await loadExtensionAskingFor("navbar", "inactive");
+  await TestUtils.waitForCondition(
+    () => shownInHeader(window, widgetId),
+    "the pinned button showing"
+  );
+  const win = await within(
+    BrowserTestUtils.openNewBrowserWindow(),
+    10_000,
+    "another window opening"
+  );
+  atTaskEnd(() =>
+    within(BrowserTestUtils.closeWindow(win), 10_000, "that window closing")
+  );
+  await within(SimpleTest.promiseFocus(win), 10_000, "that window's focus");
+  await TestUtils.waitForCondition(
+    () => document.documentElement.matches(":-moz-window-inactive"),
+    "the first window losing the focus"
+  );
+  for (const button of [
+    CustomizableUI.getWidget(widgetId).forWindow(window).node,
+    document.getElementById("unified-extensions-button"),
+  ]) {
+    for (let el = button; el; el = el.parentElement) {
+      Assert.equal(
+        getComputedStyle(el).opacity,
+        "1",
+        `${button.id} is not faded by ${el.id || el.localName}`
+      );
+    }
+  }
+});

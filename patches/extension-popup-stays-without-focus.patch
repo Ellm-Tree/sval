@@ -1,0 +1,159 @@
+Sval: an extension's popup stays open when another app takes the focus
+
+A password manager's popup asks its desktop app to unlock, and an app that
+was not running takes the focus as it starts. The Mac widget code closes
+every popup when its window loses or gains the focus, so the popup went as
+soon as it opened. One marked sval-stays-without-focus stays open then, and
+when the focus comes back to its window. A click outside it, another of
+Sval's windows taking the focus, and minimizing its window close it.
+
+diff --git a/browser/components/extensions/ExtensionPopups.sys.mjs b/browser/components/extensions/ExtensionPopups.sys.mjs
+index e1b1cc70dc..cbc661c3be 100644
+--- a/browser/components/extensions/ExtensionPopups.sys.mjs
++++ b/browser/components/extensions/ExtensionPopups.sys.mjs
+@@ -149,6 +149,7 @@ export class BasePopup {
+         panel.style.removeProperty("--panel-background-color");
+         panel.style.removeProperty("--panel-border-color");
+         panel.removeAttribute("remote");
++        panel.removeAttribute("sval-stays-without-focus");
+       }
+ 
+       this.browser = null;
+@@ -493,6 +494,7 @@ export class PanelPopup extends BasePopup {
+       panel.setAttribute("remote", "true");
+     }
+     panel.setAttribute("neverhidden", "true");
++    panel.setAttribute("sval-stays-without-focus", "true");
+ 
+     document.getElementById("mainPopupSet").appendChild(panel);
+ 
+@@ -617,6 +619,9 @@ export class ViewPopup extends BasePopup {
+       capture: true,
+     });
+     addPanelHidingHandler(this.panel);
++    // Sval: unlocking a password manager can start its app, which takes the
++    // focus.
++    this.panel.setAttribute("sval-stays-without-focus", "true");
+     if (this.extension.remote) {
+       this.panel.setAttribute("remote", "true");
+     }
+diff --git a/layout/xul/nsXULPopupManager.cpp b/layout/xul/nsXULPopupManager.cpp
+index 8f6486e090..46c2d37c63 100644
+--- a/layout/xul/nsXULPopupManager.cpp
++++ b/layout/xul/nsXULPopupManager.cpp
+@@ -492,6 +492,21 @@ bool nsXULPopupManager::RollupInternal(RollupKind aKind,
+     }
+   }
+ 
++  // Sval: a menu open over a popup that stays closes without it.
++  if (aOptions.mFocusOnly) {
++    nsMenuChainItem* above = nullptr;
++    for (nsMenuChainItem* open = item; open; open = open->GetParent()) {
++      if (open->Element()->HasAttribute(u"sval-stays-without-focus"_ns)) {
++        if (!above) {
++          return false;
++        }
++        lastPopup = above->Element();
++        break;
++      }
++      above = open;
++    }
++  }
++
+   HidePopupOptions options{HidePopupOption::HideChain,
+                            HidePopupOption::DeselectMenu,
+                            HidePopupOption::IsRollup};
+diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
+index 44342f0581..e26f649c54 100644
+--- a/widget/cocoa/nsCocoaWindow.mm
++++ b/widget/cocoa/nsCocoaWindow.mm
+@@ -141,7 +141,8 @@ extern CGError CGSSetWindowTransform(CGSConnection cid, CGSWindow wid,
+ }
+ 
+ static void RollUpPopups(nsIRollupListener::AllowAnimations aAllowAnimations =
+-                             nsIRollupListener::AllowAnimations::Yes) {
++                             nsIRollupListener::AllowAnimations::Yes,
++                         bool aFocusOnly = false) {
+   if (RefPtr pm = nsXULPopupManager::GetInstance()) {
+     pm->RollupTooltips();
+   }
+@@ -157,10 +158,26 @@ static void RollUpPopups(nsIRollupListener::AllowAnimations aAllowAnimations =
+   if (!rollupWidget) {
+     return;
+   }
+-  nsIRollupListener::RollupOptions options{0, nullptr, aAllowAnimations};
++  nsIRollupListener::RollupOptions options{0, nullptr, aAllowAnimations,
++                                           aFocusOnly};
+   rollupListener->Rollup(options);
+ }
+ 
++// Sval: whether the open popup belongs to aWindow, which has the focus back.
++// Focus in any other window of Sval closes the popup.
++static bool OpenPopupIsOver(NSWindow* aWindow) {
++  nsIRollupListener* listener = nsIWidget::GetActiveRollupListener();
++  nsCOMPtr<nsIWidget> popup = listener ? listener->GetRollupWidget() : nullptr;
++  if (!popup) {
++    return false;
++  }
++  NSWindow* window = (NSWindow*)popup->GetNativeData(NS_NATIVE_WINDOW);
++  while (window && window != aWindow) {
++    window = window.parentWindow;
++  }
++  return window != nil;
++}
++
+ extern nsIArray* gDraggedTransferables;
+ ChildView* ChildViewMouseTracker::sLastMouseEventView = nil;
+ NSEvent* ChildViewMouseTracker::sLastMouseMoveEvent = nil;
+@@ -7979,7 +7996,8 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
+ - (void)windowDidBecomeMain:(NSNotification*)aNotification {
+   NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
+ 
+-  RollUpPopups();
++  RollUpPopups(nsIRollupListener::AllowAnimations::Yes,
++               OpenPopupIsOver(aNotification.object));
+   ChildViewMouseTracker::ReEvaluateMouseEnterState();
+ 
+   // [NSApp _isRunningAppModal] will return true if we're running an OS dialog
+@@ -8000,7 +8018,7 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
+ }
+ 
+ - (void)windowDidResignMain:(NSNotification*)aNotification {
+-  RollUpPopups();
++  RollUpPopups(nsIRollupListener::AllowAnimations::Yes, true);
+   ChildViewMouseTracker::ReEvaluateMouseEnterState();
+ 
+   // [NSApp _isRunningAppModal] will return true if we're running an OS dialog
+@@ -8031,7 +8049,8 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
+ - (void)windowDidBecomeKey:(NSNotification*)aNotification {
+   NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
+ 
+-  RollUpPopups();
++  RollUpPopups(nsIRollupListener::AllowAnimations::Yes,
++               OpenPopupIsOver(aNotification.object));
+   ChildViewMouseTracker::ReEvaluateMouseEnterState();
+ 
+   if (!mGeckoWindow) {
+@@ -8049,7 +8068,7 @@ LayoutDeviceIntPoint nsCocoaWindow::GetNativeLockedPoint() {
+ - (void)windowDidResignKey:(NSNotification*)aNotification {
+   NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;
+ 
+-  RollUpPopups(nsIRollupListener::AllowAnimations::No);
++  RollUpPopups(nsIRollupListener::AllowAnimations::No, true);
+ 
+   ChildViewMouseTracker::ReEvaluateMouseEnterState();
+   TextInputHandler::EnsureSecureEventInputDisabled();
+diff --git a/widget/nsIRollupListener.h b/widget/nsIRollupListener.h
+index f433eb1ff6..500229e1cb 100644
+--- a/widget/nsIRollupListener.h
++++ b/widget/nsIRollupListener.h
+@@ -25,6 +25,9 @@ class nsIRollupListener {
+     const mozilla::LayoutDeviceIntPoint* mPoint = nullptr;
+     // Whether to allow panel animations.
+     AllowAnimations mAllowAnimations = AllowAnimations::Yes;
++    // Sval: whether only the window's focus changed. A popup marked
++    // sval-stays-without-focus stays open then.
++    bool mFocusOnly = false;
+   };
+ 
+   /**

@@ -1,0 +1,24 @@
+Sval: toolbar buttons keep their look while another app has the focus
+
+Firefox fades .toolbarbutton-1 in an inactive window on macOS. Only an
+extension's button and the extensions button wear that class in Sval's row,
+so they alone looked disabled beside the others.
+
+diff --git a/browser/themes/osx/browser.css b/browser/themes/osx/browser.css
+index 04dea00260..febb9a7251 100644
+--- a/browser/themes/osx/browser.css
++++ b/browser/themes/osx/browser.css
+@@ -71,13 +71,6 @@
+   list-style-image: none;
+ }
+ 
+-/* Inactive elements are faded out on OSX */
+-.toolbarbutton-1:not(:hover):-moz-window-inactive,
+-.bookmark-item:not(:hover):-moz-window-inactive,
+-:root:not([customizing]) .toolbarbutton-1:-moz-window-inactive[disabled] {
+-  opacity: 0.5;
+-}
+-
+ /* Address bar */
+ 
+ .urlbar,

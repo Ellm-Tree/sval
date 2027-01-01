@@ -145,6 +145,10 @@
      light and tinted windows reads as disabled. An icon wears the ink of
      the text around it. */
   --toolbarbutton-icon-fill: currentColor;
+  /* Firefox fades the toolbar that stands as the title bar while another
+     app has the focus. In Sval that toolbar holds only some of the row's
+     buttons, and those alone would look disabled. */
+  --inactive-titlebar-opacity: 1;
   --focus-outline-color: var(--sval-focus);
 }
 
