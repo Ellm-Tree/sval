@@ -50,7 +50,17 @@ const SOURCE = {
   keys: null,
   release: AppConstants.MOZ_APP_VERSION_DISPLAY,
 };
-const source = { ...SOURCE };
+
+/**
+ * In automation there is no host until a test names its own: the harness
+ * forbids every host but its own server, and Sval asks for the list as it
+ * starts on a new profile.
+ */
+const startingSource = () => ({
+  ...SOURCE,
+  base: Cu.isInAutomation ? null : SOURCE.base,
+});
+const source = startingSource();
 
 /**
  * Each pack this module has asked the add-on manager to install since Sval
@@ -60,11 +70,13 @@ const source = { ...SOURCE };
  */
 const asked = new Map();
 
-/** The languages with a pack staged since Sval started. */
-const staged = new Set();
-
-/** The language Sval's UI started in, which text read in script keeps. */
-let startedIn = null;
+/**
+ * Each release's list since Sval started, once verified. A release's files
+ * are never replaced, so the host is asked for a list once.
+ *
+ * @type {Map<string, Map<string, {file: string, sha256: string}>>}
+ */
+const lists = new Map();
 
 /**
  * @param {string} locale
@@ -139,6 +151,12 @@ async function listKeys() {
  *   release's packs by language.
  */
 async function verifiedList(release) {
+  if (lists.has(release)) {
+    return lists.get(release);
+  }
+  if (!source.base) {
+    throw new SvalLanguageError("offline");
+  }
   const at = `${source.base}/${encodeURIComponent(release)}/packs.json`;
   const [bytes, signature] = await Promise.all([
     bytesAt(at),
@@ -185,6 +203,7 @@ async function verifiedList(release) {
   } catch {
     throw new SvalLanguageError("list");
   }
+  lists.set(release, packs);
   return packs;
 }
 
@@ -253,11 +272,10 @@ function sha256Of(file) {
 
 export const SvalLanguages = {
   /**
-   * Notes the language the UI starts in, and fetches the running release's
-   * pack when the user's language has none. Called once, as Sval starts.
+   * Fetches the running release's pack when the user's language has none.
+   * Called once, as Sval starts.
    */
   start() {
-    startedIn = Services.locale.appLocaleAsBCP47;
     this.ensureCurrent().catch(error => {
       SvalLog.warn(
         `no language pack for this release: ${error.reason ?? SvalLog.errorName(error)}`
@@ -266,13 +284,72 @@ export const SvalLanguages = {
   },
 
   /**
+   * The languages Sval can run in, each with its name in that language:
+   * the ones in the app, then the ones the running release has a pack for,
+   * by name.
+   *
+   * @returns {Promise<Array<{code: string, name: string}>>}
+   * @throws {SvalLanguageError} The release's list could not be had.
+   */
+  async languages() {
+    const packaged = Services.locale.packagedLocales;
+    const packs = await verifiedList(source.release);
+    const named = locales =>
+      locales.map(code => ({ code, name: this.nameOf(code) }));
+    const collator = new Services.intl.Collator(undefined, { usage: "sort" });
+    return [
+      ...named(packaged),
+      ...named(
+        [...packs.keys()].filter(locale => !packaged.includes(locale))
+      ).sort((a, b) => collator.compare(a.name, b.name)),
+    ];
+  },
+
+  /**
+   * @param {string} locale
+   * @returns {string} The language's name in that language.
+   */
+  nameOf(locale) {
+    return Services.intl.getLocaleDisplayNames(undefined, [locale], {
+      preferNative: true,
+    })[0];
+  },
+
+  /**
+   * The language of `languages` that a person whose system is set to
+   * `systemLocales` reads: the first of theirs Sval has, in any region's
+   * form (`de-AT` reads `de`), or the app's own.
+   *
+   * @param {string[]} systemLocales `mozIOSPreferences.systemLocales`.
+   * @param {string[]} languages
+   * @returns {string}
+   */
+  matching(systemLocales, languages) {
+    return Services.locale.negotiateLanguages(
+      systemLocales,
+      languages,
+      Services.locale.defaultLocale,
+      Services.locale.langNegStrategyLookup
+    )[0];
+  },
+
+  /**
    * Installs the running release's pack for a language. No prompt shows.
    *
    * @param {string} locale
+   * @param {(got: number, of: number) => void} [onProgress] Called as the
+   *   pack downloads, with the bytes so far and the pack's size, which is
+   *   -1 while the host has not said.
    * @throws {SvalLanguageError}
    */
-  async install(locale) {
+  async install(locale, onProgress) {
     const install = await installFor(source.release, locale);
+    if (onProgress) {
+      install.addListener({
+        onDownloadProgress: () =>
+          onProgress(install.progress, install.maxProgress),
+      });
+    }
     try {
       await install.install();
     } catch {
@@ -281,71 +358,57 @@ export const SvalLanguages = {
   },
 
   /**
-   * Stages the running release's pack for the user's language when Sval
+   * Installs the running release's pack for the user's language when Sval
    * runs in another one: the pack a release leaves behind is for that
-   * release, and never runs in this one. The pack takes effect at the next
-   * start, like an update's, so the UI is never half in one language.
+   * release, and never runs in this one. The user's language is already the
+   * one asked for, so Sval changes to it as the pack starts
+   * (`LocaleService::SetAvailableLocales` negotiates again).
    *
    * @throws {SvalLanguageError}
    */
   async ensureCurrent() {
     const locale = Services.locale.requestedLocale;
-    if (!locale || inPlace(locale) || staged.has(locale)) {
+    if (!locale || inPlace(locale)) {
       return;
     }
-    const install = await installFor(source.release, locale);
-    await new Promise((resolve, reject) => {
-      install.addListener({
-        onDownloadEnded: () => install.postpone(),
-        onDownloadFailed: () => reject(failureOf(install)),
-        onInstallFailed: () => reject(failureOf(install)),
-        onInstallPostponed: resolve,
-      });
-      install.install();
-    });
-    staged.add(locale);
+    await this.install(locale);
   },
 
   /**
-   * Whether a restart would change the language of Sval's UI: the user's
-   * language differs from the one the UI started in, and its pack is in
-   * place.
-   *
-   * @returns {boolean}
-   */
-  get restartNeeded() {
-    const locale = Services.locale.requestedLocale;
-    return (
-      startedIn !== null &&
-      locale !== startedIn &&
-      (inPlace(locale) || staged.has(locale))
-    );
-  },
-
-  /**
-   * Makes a language Sval's own, installing its pack first. Sites are asked
+   * Makes a language Sval's own, installing its pack first. The UI is in
+   * the language once this resolves: an install ends after the pack has
+   * started (`AddonInstall`'s `_startupPromise`), which registers its text
+   * (`Langpack.startup`), and asking for a language whose text is
+   * registered changes the app's language in the same turn
+   * (`LocaleService::RequestedLocalesChanged`). Sites are asked
    * for the same languages as before: while Website language has no value
    * of its own, Gecko derives it from the app's language
    * (`LocaleService::GetAcceptLanguages`), so it is given the value in
    * effect, where Settings' Website language reads and writes it.
    *
    * @param {string} locale A language of the release's list, or `en-US`.
-   * @returns {Promise<{restartNeeded: boolean}>} Whether the UI shows the
-   *   language only after a restart.
+   * @param {object} [options]
+   * @param {boolean} [options.sitesFollow] Leaves Website language without
+   *   a value of its own, so sites are asked for `locale` first: first
+   *   run's choice is the user's language for sites too.
+   * @param {(got: number, of: number) => void} [options.onProgress] As
+   *   {@link install}'s.
    * @throws {SvalLanguageError} Nothing has changed when it throws.
    */
-  async setLanguage(locale) {
+  async setLanguage(locale, { sitesFollow = false, onProgress } = {}) {
     if (!inPlace(locale)) {
-      await this.install(locale);
+      await this.install(locale, onProgress);
     }
-    if (!Services.prefs.prefHasUserValue(WEBSITE_LANGUAGE_PREF)) {
+    if (
+      !sitesFollow &&
+      !Services.prefs.prefHasUserValue(WEBSITE_LANGUAGE_PREF)
+    ) {
       Services.prefs.setStringPref(
         WEBSITE_LANGUAGE_PREF,
         Services.locale.acceptLanguages
       );
     }
     Services.locale.requestedLocales = [locale];
-    return { restartNeeded: this.restartNeeded };
   },
 
   /**
@@ -421,7 +484,8 @@ export const SvalLanguages = {
    * take itself for another release.
    *
    * @param {{base?: string, keys?: Uint8Array[], release?: string}} [to]
-   *   Nothing puts the build's own back.
+   *   Nothing puts the build's own back. Either way, the lists read so far
+   *   are forgotten.
    */
   setSourceForTests(to) {
     // Automation alone can reach this: a pref would let a profile, a policy
@@ -429,6 +493,7 @@ export const SvalLanguages = {
     if (!Cu.isInAutomation) {
       throw new Error("automation only");
     }
-    Object.assign(source, to ?? SOURCE);
+    Object.assign(source, to ?? startingSource());
+    lists.clear();
   },
 };

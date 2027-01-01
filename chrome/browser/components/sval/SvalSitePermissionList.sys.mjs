@@ -80,8 +80,6 @@ const INSTALL_PERMISSION = "install";
  */
 const HELD_ONLY_PERMISSIONS = new Set(["open-protocol-handler"]);
 
-let words = null;
-
 /**
  * @returns {Map<number, string>} The word a permission select shows for each
  *   `SitePermissions` state it offers. Unknown and Prompt both read "Ask".
@@ -89,17 +87,14 @@ let words = null;
  *   (`SitePermissions.getAvailableStates`).
  */
 export function permissionWords() {
-  if (!words) {
-    const SP = lazy.SitePermissions;
-    words = new Map([
-      [SP.ALLOW, text("site-permission-allow")],
-      [SP.ALLOW_COOKIES_FOR_SESSION, text("site-permission-allow-session")],
-      [SP.BLOCK, text("site-permission-block")],
-      [SP.UNKNOWN, text("site-permission-ask")],
-      [SP.PROMPT, text("site-permission-ask")],
-    ]);
-  }
-  return words;
+  const SP = lazy.SitePermissions;
+  return new Map([
+    [SP.ALLOW, text("site-permission-allow")],
+    [SP.ALLOW_COOKIES_FOR_SESSION, text("site-permission-allow-session")],
+    [SP.BLOCK, text("site-permission-block")],
+    [SP.UNKNOWN, text("site-permission-ask")],
+    [SP.PROMPT, text("site-permission-ask")],
+  ]);
 }
 
 /**

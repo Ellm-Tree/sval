@@ -36,7 +36,10 @@ import {
 } from "moz-src:///browser/components/sval/SvalSlide.sys.mjs";
 import { buildEdge } from "moz-src:///browser/components/sval/SvalEdge.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
 
@@ -71,7 +74,8 @@ const SHOWING_ATTR = "sval-showing";
 const XHTML = "http://www.w3.org/1999/xhtml";
 
 /**
- * The sidebars of the browser's own, by id, as each window lists them.
+ * The sidebars of the browser's own, by id, as each window lists them. Each
+ * reads its title when asked, in Sval's language then.
  *
  * @returns {Map<string, object>}
  */
@@ -80,7 +84,9 @@ function builtIn() {
     [
       HISTORY_SIDEBAR,
       {
-        title: text("sidebar-history"),
+        get title() {
+          return text("sidebar-history");
+        },
         url: lazy.PANEL_URL,
         iconUrl: lazy.iconURL("history"),
         keyId: "key_gotoHistory",
@@ -89,7 +95,9 @@ function builtIn() {
     [
       MARKUP_SIDEBAR,
       {
-        title: text("sidebar-markup-notes"),
+        get title() {
+          return text("sidebar-markup-notes");
+        },
         url: "chrome://browser/content/sval/markup-sidebar.html",
         iconUrl: lazy.iconURL("markup"),
       },
@@ -194,8 +202,6 @@ class WindowSidebar {
     close.setAttribute("type", "icon");
     close.setAttribute("size", "small");
     close.setAttribute("icon", lazy.iconURL("close"));
-    close.setAttribute("aria-label", text("sidebar-close"));
-    close.setAttribute("title", text("sidebar-close"));
     close.addEventListener("click", () => this.hide());
     header.append(name, close);
 
@@ -223,20 +229,25 @@ class WindowSidebar {
     }
     stack.append(browser);
 
-    box.append(
-      header,
-      stack,
-      buildEdge(box, {
-        className: "sval-sidebar-resizer",
-        label: text("sidebar-resize"),
-        keep: width => WindowSidebar.keepWidth(width),
-      })
-    );
+    const edge = buildEdge(box, {
+      className: "sval-sidebar-resizer",
+      label: text("sidebar-resize"),
+      keep: width => WindowSidebar.keepWidth(width),
+    });
+    box.append(header, stack, edge);
     doc.getElementById("browser").append(box);
     this.#box = box;
     this.#browser = browser;
     this.#header = header;
     this.#name = name;
+    const label = () => {
+      close.setAttribute("aria-label", text("sidebar-close"));
+      close.setAttribute("title", text("sidebar-close"));
+      edge.setAttribute("aria-label", text("sidebar-resize"));
+      this.#drawHeader();
+    };
+    label();
+    onLanguageChange(win, label);
     this.applyWidth();
     this.#followPanel();
   }

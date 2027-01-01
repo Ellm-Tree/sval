@@ -74,11 +74,11 @@
   const APP_MARKS = ["claudecode", "cursor", "codex"];
 
   /** The warnings spec §4 puts beside the entries that widen access. */
-  const TAG_WARNING = text("agents-tailnet-tag-warning");
-  const USER_WARNING = text("agents-tailnet-user-warning");
+  const tagWarning = () => text("agents-tailnet-tag-warning");
+  const userWarning = () => text("agents-tailnet-user-warning");
 
   /** What agents can do on every site (spec §5), as the card offers it. */
-  const ACCESS = [
+  const accessLevels = () => [
     [
       "full",
       text("agents-tailnet-access-full"),
@@ -92,10 +92,11 @@
   ];
 
   /** The levels a site of its own can hold, as the card names them. */
-  const SITE_ACCESS = ACCESS.map(([level, label]) => [level, label]);
+  const siteAccessLevels = () =>
+    accessLevels().map(([level, label]) => [level, label]);
 
   /** What a site of its own answers beside its level, each Allow or Deny. */
-  const SITE_ANSWERS = [
+  const siteAnswers = () => [
     ["downloads", text("agents-tailnet-dialog-downloads")],
     ["uploads", text("agents-tailnet-dialog-uploads")],
     ["devtools", text("agents-tailnet-dialog-devtools")],
@@ -1066,8 +1067,8 @@
               )
           )
         ),
-        kinds.has("tag") ? this._warning("tag", TAG_WARNING) : null,
-        kinds.has("user") ? this._warning("user", USER_WARNING) : null,
+        kinds.has("tag") ? this._warning("tag", tagWarning()) : null,
+        kinds.has("user") ? this._warning("user", userWarning()) : null,
       ].filter(Boolean);
     },
 
@@ -1286,7 +1287,7 @@
           look: "list",
           attrs: { "aria-label": text("agents-tailnet-rules-heading") },
         },
-        ACCESS.map(([value, label, description]) =>
+        accessLevels().map(([value, label, description]) =>
           htmlElement(document, "sval-choice-option", {
             value,
             label,
@@ -1428,7 +1429,7 @@
         return made;
       };
       const levelOf = value =>
-        SITE_ACCESS.find(([level]) => level === value)?.[1] ?? value;
+        siteAccessLevels().find(([level]) => level === value)?.[1] ?? value;
       const own = Object.entries(rules.sites).map(([site, entry]) =>
         row(
           site,
@@ -1576,10 +1577,10 @@
               [
                 "access",
                 text("agents-tailnet-dialog-access"),
-                SITE_ACCESS,
+                siteAccessLevels(),
                 start.access,
               ],
-              ...SITE_ANSWERS.map(([kind, label]) => [
+              ...siteAnswers().map(([kind, label]) => [
                 kind,
                 label,
                 allowDeny,

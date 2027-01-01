@@ -57,7 +57,18 @@ import {
   pinGuidOf,
 } from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
 
+import { onLanguageChange } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
 const lazy = {};
+
+/**
+ * The blank tab's title each window last read, by its tab strip, which
+ * tells its blank tabs' labels from other labels once Sval's language has
+ * changed.
+ *
+ * @type {WeakMap<Element, string>}
+ */
+const emptyTitles = new WeakMap();
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncTabSwitcher:
     "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs",
@@ -537,11 +548,14 @@ function defineElements(win) {
       const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(
         this.documentGlobal
       );
-      return this.documentGlobal.gBrowser.tabLocalization.formatValueSync(
-        isPrivate
-          ? "tabbrowser-empty-private-tab-title"
-          : "tabbrowser-empty-tab-title"
-      );
+      const title =
+        this.documentGlobal.gBrowser.tabLocalization.formatValueSync(
+          isPrivate
+            ? "tabbrowser-empty-private-tab-title"
+            : "tabbrowser-empty-tab-title"
+        );
+      emptyTitles.set(this, title);
+      return title;
     }
   }
 
@@ -1150,7 +1164,13 @@ export class SvalTabBrowser {
     this.tabbox.prepend(this.tabContainer);
     this.tabbox.setAttribute("tabcontainer", this.tabContainer.id);
 
-    Services.obs.addObserver(this, "intl:app-locales-changed");
+    onLanguageChange(this.#win, () =>
+      this.#onLanguageChange().catch(err =>
+        SvalLog.error(
+          `could not draw the titles again: ${SvalLog.errorName(err)}`
+        )
+      )
+    );
     doc.addEventListener("keydown", this, { mozSystemGroup: true });
     doc.addEventListener("keypress", this, { mozSystemGroup: true });
     doc.addEventListener("visibilitychange", this);
@@ -1166,7 +1186,6 @@ export class SvalTabBrowser {
   }
 
   destroy() {
-    Services.obs.removeObserver(this, "intl:app-locales-changed");
     this.#doc.removeEventListener("keydown", this, { mozSystemGroup: true });
     this.#doc.removeEventListener("keypress", this, { mozSystemGroup: true });
     this.#doc.removeEventListener("visibilitychange", this);
@@ -6145,11 +6164,31 @@ export class SvalTabBrowser {
     }
   }
 
-  observe(subject, topic) {
-    if (topic == "intl:app-locales-changed") {
-      this.#titles = null;
-      this.updateTitlebar();
+  /**
+   * Sval's language changed: blank tabs take the blank tab's title in it,
+   * and the window's title its parts. Those parts are Fluent's to translate
+   * in the document, which it does in a later task than the change
+   * (`DOMLocalization::OnChange`), so the title waits for them.
+   */
+  async #onLanguageChange() {
+    const was = emptyTitles.get(this.tabContainer);
+    const title = this.tabContainer.emptyTabTitle;
+    if (was && was !== title) {
+      for (const tab of this.tabs) {
+        if (tab._fullLabel === was && !tab._labelIsContentTitle) {
+          this._setTabLabel(tab, title);
+        }
+      }
     }
+    const parts = Array.from(
+      this.#doc.querySelectorAll("#titlestrings > [data-l10n-id]")
+    );
+    await this.#doc.l10n.translateElements(parts);
+    if (this.#win.closed) {
+      return;
+    }
+    this.#titles = null;
+    this.updateTitlebar();
   }
 
   /**

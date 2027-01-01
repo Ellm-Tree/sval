@@ -494,15 +494,15 @@ export class SvalExtensionSync {
     this.#noticed = new Set(missing);
     const types = new Set(others.map(entry => entry.type));
     const words = NOTICE[types.size > 1 ? "both" : [...types][0]];
-    lazy.showNotice(NOTICE_KEY, text(words.body), [
+    lazy.showNotice(NOTICE_KEY, () => text(words.body), [
       {
         key: "show",
-        label: text(words.show),
+        label: () => text(words.show),
         run: () => this.#openSettings(),
       },
       {
         key: "off",
-        label: text("extensions-sync-notice-off"),
+        label: () => text("extensions-sync-notice-off"),
         run: () => this.#prefs.setBoolPref(NOTICE_OFF_PREF, true),
       },
     ]);

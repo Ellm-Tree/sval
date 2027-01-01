@@ -53,6 +53,9 @@ const { htmlElement, shadeScrollEdges } = ChromeUtils.importESModule(
 const { SvalLog } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalLog.sys.mjs"
 );
+const { SvalMenu } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sval/SvalMenu.sys.mjs"
+);
 const { raceTimeout } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalTimeout.sys.mjs"
 );
@@ -160,7 +163,7 @@ const FIRST_RUN_KEYS_MARK = "\uFFFC";
  * What each server's panel asks, in order: a field's name, and what sets it
  * apart. A Nextcloud's own page asks for the sign-in.
  */
-const SERVER_FIELDS = Object.freeze({
+const firstRunServerFields = () => ({
   smb: {
     host: { required: "required", placeholder: "nas.local" },
     share: {
@@ -184,7 +187,7 @@ const SERVER_FIELDS = Object.freeze({
  * Every word the page shows, kept as one set. A sentence never names Sval's
  * own terms a new user has not met.
  */
-const STRINGS = Object.freeze({
+const firstRunStrings = () => ({
   title: firstRunText("first-run-title"),
   back: firstRunText("first-run-back"),
   later: firstRunText("first-run-later"),
@@ -197,6 +200,12 @@ const STRINGS = Object.freeze({
   cancel: firstRunText("first-run-cancel"),
   // The progress bar's name, which a screen reader says with its value.
   progress: firstRunText("first-run-progress"),
+  // The introduction's language button.
+  language: {
+    name: firstRunText("first-run-language"),
+    progress: firstRunText("first-run-language-progress"),
+    failed: language => firstRunText("first-run-language-failed", { language }),
+  },
   chooseFolder: firstRunText("first-run-choose-folder"),
   connectSmb: firstRunText("first-run-connect-smb"),
   connectWebDav: firstRunText("first-run-connect-webdav"),
@@ -597,6 +606,13 @@ const STRINGS = Object.freeze({
   tip: "launcher-tour-tip",
 });
 
+/**
+ * The page's words and the servers' fields in the language Sval is in.
+ * `_redraw` makes both again when that language changes.
+ */
+let SERVER_FIELDS = Object.freeze(firstRunServerFields());
+let STRINGS = Object.freeze(firstRunStrings());
+
 /** Each choice's glyph, a name in `SvalIcons`. */
 const GLYPHS = Object.freeze({
   [STEPS.question]: { new: "new-sync", join: "device" },
@@ -806,6 +822,25 @@ const SvalFirstRunPage = {
   /** Each engine's name, by id, for the joining device's line. */
   _engineNames: null,
 
+  /** The engines the search step draws, as the opener gave them. */
+  _engines: null,
+
+  /**
+   * The languages Sval can be in, once the opener has listed more than one:
+   * `{ current, languages, changing, share, failed }`. `current` is the code
+   * of the one Sval is in, `changing` the code of one being changed to with
+   * `share` of it downloaded, and `failed` the name of one that could not
+   * be had. Null without a list, and the introduction then has no language
+   * button.
+   */
+  _language: null,
+
+  /** The name the Workspace step offers, in the language it was drawn in. */
+  _offeredName: null,
+
+  /** What the welcome shows, once it has: `{ card, syncing }`. */
+  _welcome: null,
+
   /**
    * The welcome's import: `{ items, report, running }`, one item per plan
    * entry run, `{ entry, state, kind, error }`, as the import page keeps
@@ -845,6 +880,7 @@ const SvalFirstRunPage = {
     }
     this._confirmed = new Map();
     this._engineNames = {};
+    this._engines = [];
     this._presetEarlier(this._facts.earlier ?? {});
     document.title = STRINGS.title;
 
@@ -860,13 +896,11 @@ const SvalFirstRunPage = {
     }
     this._main.append(this._announcer);
 
-    // Reading the other browsers takes a moment, so it starts with the
-    // dialog and is done long before the user reaches the step.
-    this._importPicker?.load().catch(err => {
-      SvalLog.warn(
-        `first run: other browsers were not read (${SvalLog.errorName(err)})`
-      );
-    });
+    this._loadImport();
+    this._loadLanguages();
+    ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalText.sys.mjs"
+    ).onLanguageChange(window, () => this._redraw());
 
     // The sheet's size is its stylesheet's, the same for every step, so it
     // waits only for Outfit and the engines, which it is drawn with when
@@ -895,6 +929,229 @@ const SvalFirstRunPage = {
     // hidden until it is sized, and a hidden document's timers may be
     // throttled.
     this._settling = false;
+  },
+
+  /**
+   * Has the import step's picker read the other browsers. Reading them
+   * takes a moment, so it starts as the picker is drawn and is done long
+   * before the user reaches the step.
+   */
+  _loadImport() {
+    this._importPicker?.load().catch(err => {
+      SvalLog.warn(
+        `first run: other browsers were not read (${SvalLog.errorName(err)})`
+      );
+    });
+  },
+
+  /**
+   * Draws the dialog again in the language Sval has changed to: the words
+   * are read again and every section built from them, since each section's
+   * text is set as it is built. The answers, the step and frame shown, what
+   * the fields hold, the lines said and the focus stay as they were.
+   *
+   * The import step's picker starts over, reading the other browsers again:
+   * the names it offers are in the language it read them in. Its choices
+   * are the plan's once the step has been continued through. An open emoji
+   * picker closes, and a line whose words the opener gave keeps them.
+   */
+  _redraw() {
+    if (this._gone || this._finishing) {
+      return;
+    }
+    const step = this._step;
+    const old = new Map(
+      [...this._main.querySelectorAll(":scope > section")].map(section => [
+        section.dataset.step,
+        section,
+      ])
+    );
+    const focus = this._focusPath();
+    const scroll = old.get(step).querySelector(".sval-fr-content")?.scrollTop;
+    const typed = new Map();
+    const lines = new Map();
+    for (const [name, section] of old) {
+      // The Workspace step's form carries its own fields over, and the
+      // import step's picker draws its own once it has read the browsers.
+      if (name !== STEPS.workspace && name !== STEPS.import) {
+        for (const field of section.querySelectorAll("sval-field")) {
+          typed.set(this._fieldKey(name, field), field.value);
+        }
+      }
+      const status = section.querySelector(".sval-fr-status");
+      if (!status) {
+        continue;
+      }
+      const text =
+        status.textContent || section.querySelector(".sval-fr-code")?.error;
+      const join = section.querySelector(".sval-fr-join");
+      lines.set(name, {
+        text,
+        said: status.dataset.said ?? "",
+        tone: status.dataset.tone,
+        // Whether the page's own words are what the line says.
+        own: !!text && this._wordsFor(status.dataset.said) === text,
+        join: join?.textContent,
+        joinSaid: join?.dataset.said ?? "",
+        joinOwn:
+          !!join?.textContent &&
+          this._wordsFor(join.dataset.said) === join.textContent,
+        note: !!section.querySelector(".sval-fr-note")?.textContent,
+      });
+    }
+    const folderStep = old.get(STEPS.joinFolder);
+    const connecting = folderStep.dataset.connecting;
+    const keychain =
+      connecting &&
+      folderStep.querySelector(`.sval-fr-${connecting} .sval-fr-keychain`)
+        ?.hidden === false;
+    const card = old.get(STEPS.welcome).querySelector(".sval-fr-card-slot");
+
+    SERVER_FIELDS = Object.freeze(firstRunServerFields());
+    STRINGS = Object.freeze(firstRunStrings());
+    document.title = STRINGS.title;
+    this._intro.stop();
+    for (const section of old.values()) {
+      section.remove();
+    }
+    this._importPicker = null;
+    this._announcer.before(...DRAWN.map(name => this._buildSection(name)));
+    this._loadImport();
+    for (const engine of this._engines) {
+      this._drawEngine(engine);
+    }
+    this._kagiNote();
+    if (this._welcome) {
+      this._drawWelcome();
+      this._in(".sval-fr-card-slot", STEPS.welcome).append(...card.childNodes);
+    }
+
+    for (const section of this._main.querySelectorAll(":scope > section")) {
+      const name = section.dataset.step;
+      section.hidden = name !== step;
+      for (const field of section.querySelectorAll("sval-field")) {
+        const value = typed.get(this._fieldKey(name, field));
+        if (value !== undefined) {
+          field.value = value;
+        }
+      }
+    }
+    if (connecting && (connecting !== "cloud" || this._cloud)) {
+      const section = this._section(STEPS.joinFolder);
+      const panel = section.querySelector(`.sval-fr-${connecting}`);
+      section.dataset.connecting = connecting;
+      this._holdLines(panel);
+      panel.hidden = false;
+      const bar = panel.querySelector(".sval-fr-keychain");
+      if (bar) {
+        bar.hidden = !keychain;
+      }
+      if (connecting === "cloud") {
+        section.querySelector("#sval-fr-cloud-heading").textContent =
+          this._cloud.heading();
+        // Before the lines are put back, since a listing clears the step's.
+        this._browseCloud(this._cloud.folder);
+      }
+    }
+    for (const [name, line] of lines) {
+      if (line.text) {
+        this._status(
+          line.own ? this._wordsFor(line.said) : line.text,
+          name,
+          line.tone ?? "warn",
+          line.said
+        );
+      }
+      const join = this._in(".sval-fr-join", name);
+      if (join && line.join) {
+        join.textContent = line.joinOwn
+          ? this._wordsFor(line.joinSaid)
+          : line.join;
+        join.dataset.said = line.joinSaid;
+      }
+      if (line.note) {
+        this._in(".sval-fr-note", name).textContent = STRINGS.waitingNote(
+          this._folderService(),
+          this._folderName(this._answers.folder ?? "")
+        );
+      }
+    }
+
+    if (step === STEPS.intro) {
+      this._syncIntro();
+    } else {
+      this._sync();
+    }
+    if (step === STEPS.workspace) {
+      this._previewWorkspace();
+    }
+    if (scroll) {
+      this._in(".sval-fr-content").scrollTop = scroll;
+    }
+    this._loadLanguages();
+    const target =
+      focus && this._section(step).querySelectorAll(focus.selector)[focus.at];
+    if (target) {
+      // A Sval element takes focus once it has drawn its own control.
+      Promise.resolve(target.updateComplete).then(() => {
+        if (!this._gone && target.isConnected) {
+          target.focus();
+        }
+      });
+    } else if (focus) {
+      this._focusStep();
+    }
+  },
+
+  /**
+   * @param {string} step A field's step.
+   * @param {Element} field A `sval-field`.
+   * @returns {string} What tells the field from the page's others.
+   */
+  _fieldKey(step, field) {
+    return `${step} ${field.id || field.className}`;
+  },
+
+  /**
+   * @returns {?{selector: string, at: number}} Where focus is in the shown
+   *   step, as the same control is found once the step is drawn again; null
+   *   when focus is nowhere in it.
+   */
+  _focusPath() {
+    const section = this._section(this._step);
+    const el = document.activeElement;
+    if (!el || el === section || !section.contains(el)) {
+      return null;
+    }
+    const selector = el.id
+      ? `#${CSS.escape(el.id)}`
+      : el.localName +
+        [...el.classList].map(name => `.${CSS.escape(name)}`).join("");
+    return {
+      selector,
+      at: [...section.querySelectorAll(selector)].indexOf(el),
+    };
+  },
+
+  /**
+   * @param {string} said A status or join line's `data-said`.
+   * @returns {?string} The page's own words for it, or null for a line
+   *   whose words the opener gave.
+   */
+  _wordsFor(said) {
+    switch (said) {
+      case "code-wrong":
+        return STRINGS.codeWrong;
+      case "step-failed":
+        return STRINGS.stepFailed;
+      case "adopting":
+        return STRINGS.adopting;
+      case "joined":
+        return STRINGS.joined;
+      case "waiting":
+        return this._waitingText();
+    }
+    return STRINGS.problems[said]?.text ?? null;
   },
 
   /**
@@ -1079,7 +1336,8 @@ const SvalFirstRunPage = {
       if (DENSE.includes(step)) {
         group.dataset.dense = "true";
       }
-      for (const value of choice.values) {
+      // The search step's rows are its engines' (`_drawEngine`).
+      for (const value of step === STEPS.search ? [] : choice.values) {
         group.append(
           this._option(step, value, words.options[String(value)], {
             detail: words.details?.[value],
@@ -1557,8 +1815,191 @@ const SvalFirstRunPage = {
       this._button("intro-back", words.back),
       this._button("next", words.next, { type: "primary" })
     );
-    section.append(heroes, text, actions);
+    section.append(this._buildLanguage(), heroes, text, actions);
     return section;
+  },
+
+  /**
+   * The introduction's language button, at the top of its welcome: a pill
+   * naming the language Sval is in, which opens the list of languages, with
+   * the bar that fills as a language downloads and the line that says one
+   * could not be had. `_syncLanguage` fills and shows it.
+   *
+   * @returns {Element} the button's box, hidden.
+   */
+  _buildLanguage() {
+    const words = STRINGS.language;
+    const box = htmlElement(document, "div", {
+      attrs: { class: "sval-fr-language" },
+    });
+    box.hidden = true;
+    const button = this._button("language-button");
+    button.setAttribute("size", "small");
+    button.setAttribute("icon", iconURL("language"));
+    button.setAttribute("aria-haspopup", "listbox");
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("title", words.name);
+    const bar = htmlElement(document, "div", {
+      attrs: {
+        class: "sval-fr-progress sval-fr-language-bar",
+        role: "progressbar",
+        "aria-label": words.progress,
+        "aria-valuemin": "0",
+        "aria-valuemax": "100",
+      },
+    });
+    bar.hidden = true;
+    bar.append(
+      htmlElement(document, "div", {
+        attrs: { class: "sval-fr-progress-fill" },
+      })
+    );
+    box.append(
+      button,
+      bar,
+      htmlElement(document, "p", {
+        attrs: {
+          class: "sval-fr-language-failed sval-fr-error",
+          role: "alert",
+        },
+      })
+    );
+    return box;
+  },
+
+  /**
+   * Learns the languages Sval can be in. With no list, as when the release's
+   * can't be fetched, or with one language in it, the introduction has no
+   * language button and Sval stays in the language it is in.
+   */
+  async _loadLanguages() {
+    let answer = null;
+    try {
+      answer = await this._actions.languages?.();
+    } catch (err) {
+      SvalLog.info(
+        `first run: no list of languages (${SvalLog.errorName(err)})`
+      );
+    }
+    if (this._gone) {
+      return;
+    }
+    const languages = answer?.languages ?? [];
+    const offered =
+      languages.length > 1 &&
+      languages.some(language => language.code === answer.current);
+    this._language = offered
+      ? {
+          changing: null,
+          share: 0,
+          failed: null,
+          ...this._language,
+          current: answer.current,
+          languages,
+        }
+      : null;
+    this._syncLanguage();
+  },
+
+  /** Draws the language button from `_language`, on the welcome alone. */
+  _syncLanguage() {
+    const box = this._in(".sval-fr-language", STEPS.intro);
+    const state = this._language;
+    box.hidden = !state || this._frame !== 0;
+    if (!state) {
+      return;
+    }
+    const button = box.querySelector(".sval-fr-language-button");
+    const shown = state.languages.find(
+      language => language.code === (state.changing ?? state.current)
+    );
+    if (button.textContent !== shown.name) {
+      button.textContent = shown.name;
+    }
+    // Each language's name is drawn in its own glyphs.
+    button.lang = shown.code;
+    button.busy = !!state.changing;
+    const bar = box.querySelector(".sval-fr-language-bar");
+    bar.hidden = !state.changing;
+    bar.setAttribute("aria-valuenow", String(Math.round(state.share * 100)));
+    bar.style.setProperty("--sval-fr-share", String(state.share));
+    // The line is live, and a rewrite would say it again.
+    const failed = box.querySelector(".sval-fr-language-failed");
+    const line = state.failed ? STRINGS.language.failed(state.failed) : "";
+    if (failed.textContent !== line) {
+      failed.textContent = line;
+    }
+  },
+
+  /**
+   * Opens the list of languages under the button, each by its own name with
+   * Sval's marked, and changes Sval to the one chosen. Its pack downloads
+   * with the button busy and the bar filling, and the dialog is then drawn
+   * in the language (`_redraw`). A language that can't be had is said under
+   * the button, and Sval stays as it was.
+   */
+  async _chooseLanguage() {
+    if (!this._language || this._language.changing) {
+      return;
+    }
+    const button = () => this._in(".sval-fr-language-button", STEPS.intro);
+    this._language.failed = null;
+    this._syncLanguage();
+    button().setAttribute("aria-expanded", "true");
+    const code = await SvalMenu.choose(
+      button(),
+      this._language.languages.map(language => ({
+        value: language.code,
+        label: language.name,
+        attributes: { lang: language.code },
+      })),
+      this._language.current,
+      { list: true }
+    );
+    if (this._gone) {
+      return;
+    }
+    button().setAttribute("aria-expanded", "false");
+    const state = this._language;
+    if (code === null || !state || state.changing || code === state.current) {
+      return;
+    }
+    state.changing = code;
+    state.share = 0;
+    this._syncIntro();
+    let failed = null;
+    try {
+      await this._actions.setLanguage(code, (got, of) => {
+        if (of > 0 && this._language && !this._gone) {
+          this._language.share = got / of;
+          this._syncLanguage();
+        }
+      });
+    } catch (err) {
+      SvalLog.warn(
+        `first run: the language did not change (${SvalLog.errorName(err)})`
+      );
+      failed = state.languages.find(language => language.code === code).name;
+    }
+    if (this._gone) {
+      return;
+    }
+    // The list may have been read again meanwhile, as the dialog was drawn
+    // in the language.
+    const now = this._language ?? state;
+    now.changing = null;
+    now.failed = failed;
+    if (!failed) {
+      now.current = code;
+    }
+    this._syncIntro();
+    if (this._step === STEPS.intro && this._frame === 0) {
+      const target = button();
+      await target.updateComplete;
+      if (!this._gone && target.isConnected) {
+        target.focus();
+      }
+    }
   },
 
   /**
@@ -1627,6 +2068,14 @@ const SvalFirstRunPage = {
     const next = section.querySelector(".sval-fr-next");
     next.textContent = last ? STRINGS.intro.getStarted : STRINGS.intro.next;
     next.toggleAttribute("data-last", last);
+    // The language is chosen on the welcome, so the frames wait there while
+    // one is on its way. Quit stays.
+    for (const control of section.querySelectorAll(
+      ".sval-fr-dot, .sval-fr-skip, .sval-fr-next"
+    )) {
+      control.disabled = !!this._language?.changing;
+    }
+    this._syncLanguage();
     // The welcome has no scene; each frame after it plays its own.
     if (this._frame) {
       this._intro.show(this._frame - 1);
@@ -1641,7 +2090,7 @@ const SvalFirstRunPage = {
    * @param {number} frame
    */
   _toFrame(frame) {
-    if (frame < 0) {
+    if (frame < 0 || this._language?.changing) {
       return;
     }
     if (frame >= STRINGS.intro.frames.length) {
@@ -1667,6 +2116,11 @@ const SvalFirstRunPage = {
    */
   _buildWorkspace(content) {
     const words = STRINGS.steps.workspace;
+    // Drawn again, the step keeps what its fields held. A name left as the
+    // one offered is offered again in the language of the rest.
+    const held = this._workspaceForm ? this._workspaceFields() : null;
+    const named = held && held.name !== this._offeredName;
+    this._offeredName = words.name;
     const preview = htmlElement(document, "div", {
       attrs: {
         class: "sval-fr-ws-preview",
@@ -1686,10 +2140,12 @@ const SvalFirstRunPage = {
     this._workspaceForm = new SvalWorkspaceForm(form, {
       tintsWindow: true,
       appearance: this._appearance(),
-      name: words.name,
-      color: null,
-      emoji:
-        randomWorkspaceEmoji(drawableEmojiGroups(EMOJI_GROUPS, document)) ?? "",
+      name: named ? held.name : words.name,
+      color: held?.color ?? null,
+      emoji: held
+        ? held.emoji
+        : (randomWorkspaceEmoji(drawableEmojiGroups(EMOJI_GROUPS, document)) ??
+          ""),
       onChange: () => this._previewWorkspace(),
       onPickEmoji: () => this._openEmoji(),
     });
@@ -2006,8 +2462,9 @@ const SvalFirstRunPage = {
 
   /**
    * A line naming the Launcher's key as the browser window has it. Its
-   * message holds markup, so a `DOMLocalization` of the Launcher's file
-   * fills the line, where the page's other words are plain text (`STRINGS`).
+   * message holds markup, so the page's own `document.l10n` fills the line,
+   * and fills it again when the language changes, where the page's other
+   * words are plain text (`STRINGS`).
    *
    * @param {string} id The line's message in `sval/launcher.ftl`.
    * @returns {Element} the line.
@@ -2018,17 +2475,9 @@ const SvalFirstRunPage = {
         LAUNCHER_KEY
       );
     const tip = htmlElement(document, "p", { attrs: { class: "sval-fr-tip" } });
-    this._launcherL10n ??= new DOMLocalization(["sval/launcher.ftl"]);
-    this._launcherL10n.setAttributes(tip, id, {
+    document.l10n.setAttributes(tip, id, {
       key: shortcutText(keyOf(key)),
     });
-    this._launcherL10n
-      .translateElements([tip])
-      .catch(err =>
-        SvalLog.error(
-          `the tour's Launcher line failed: ${SvalLog.errorName(err)}`
-        )
-      );
     return tip;
   },
 
@@ -2326,6 +2775,33 @@ const SvalFirstRunPage = {
     return option;
   },
 
+  /**
+   * Draws one engine's row at the end of the search step's choice.
+   *
+   * @param {{id: string, name: string, iconURL: ?string}} engine
+   * @returns {boolean} whether it was drawn.
+   */
+  _drawEngine(engine) {
+    const words = STRINGS.steps.search;
+    try {
+      const detail =
+        words.details[engine.id] ?? words.details[engine.id.split("-")[0]];
+      const option = this._option(STEPS.search, engine.id, engine.name, {
+        detail,
+        icon: engine.iconURL ?? "",
+      });
+      this._in("sval-choice", STEPS.search).append(
+        engine.id === "kagi" ? this._withKagiSignIn(option) : option
+      );
+      return true;
+    } catch (err) {
+      SvalLog.warn(
+        `first run: a search engine was not drawn (${SvalLog.errorName(err)})`
+      );
+      return false;
+    }
+  },
+
   /** Draws the search step's engines, in the order the opener gives. */
   async _loadEngines() {
     try {
@@ -2333,26 +2809,12 @@ const SvalFirstRunPage = {
       if (this._gone) {
         return;
       }
-      const words = STRINGS.steps.search;
-      const group = this._in("sval-choice", STEPS.search);
       for (const engine of engines) {
-        try {
-          const detail =
-            words.details[engine.id] ?? words.details[engine.id.split("-")[0]];
-          const option = this._option(STEPS.search, engine.id, engine.name, {
-            detail,
-            icon: engine.iconURL ?? "",
-          });
-          group.append(
-            engine.id === "kagi" ? this._withKagiSignIn(option) : option
-          );
-          // With its row, so every row drawn is a value Continue can keep.
+        // With its row, so every row drawn is a value Continue can keep.
+        if (this._drawEngine(engine)) {
           CHOICES[STEPS.search].values.push(engine.id);
           this._engineNames[engine.id] = engine.name;
-        } catch (err) {
-          SvalLog.warn(
-            `first run: a search engine was not drawn (${SvalLog.errorName(err)})`
-          );
+          this._engines.push(engine);
         }
       }
       // `_presetEarlier` ran before the engines were known, so it kept any
@@ -2907,6 +3369,9 @@ const SvalFirstRunPage = {
         break;
       case "sval-fr-skip":
         this._leaveIntro();
+        break;
+      case "sval-fr-language-button":
+        this._chooseLanguage();
         break;
       case "sval-fr-quit":
         this._actions.quit();
@@ -3623,7 +4088,7 @@ const SvalFirstRunPage = {
         auth,
         folder: same ? chosen.folder : "",
       },
-      STRINGS.smb.choose(host)
+      () => STRINGS.smb.choose(host)
     );
   },
 
@@ -3663,7 +4128,7 @@ const SvalFirstRunPage = {
           auth: kept,
           folder: current.folder,
         },
-        STRINGS.nextcloud.choose()
+        () => STRINGS.nextcloud.choose()
       );
       return;
     }
@@ -3743,7 +4208,7 @@ const SvalFirstRunPage = {
     }
     await this._openPicker(
       { service: nextcloud ? service : null, form: service, ...at, folder: "" },
-      STRINGS[service].choose(host)
+      () => STRINGS[service].choose(host)
     );
   },
 
@@ -3859,7 +4324,7 @@ const SvalFirstRunPage = {
         auth: { refreshToken: token },
         folder: current?.folder ?? "",
       },
-      STRINGS.cloud.heading(CLOUDS[service])
+      () => STRINGS.cloud.heading(CLOUDS[service])
     );
   },
 
@@ -3867,11 +4332,14 @@ const SvalFirstRunPage = {
    * Opens the folder panel.
    *
    * @param {object} at What it browses, as `_cloud` holds it.
-   * @param {string} heading
+   * @param {() => string} heading Gives the panel's heading, which `at`
+   *   keeps for the panel drawn again in another language.
    */
   async _openPicker(at, heading) {
     this._cloud = at;
-    this._in("#sval-fr-cloud-heading", STEPS.joinFolder).textContent = heading;
+    at.heading = heading;
+    this._in("#sval-fr-cloud-heading", STEPS.joinFolder).textContent =
+      heading();
     // Back may be disabled before its first wait, so focus goes to the first
     // control that can take it.
     const browsing = this._browseCloud(at.folder);
@@ -4667,25 +5135,9 @@ const SvalFirstRunPage = {
    * @param {boolean} syncing Whether a new device syncs through a folder.
    */
   async _showWelcome(importing, syncing) {
-    const section = this._section(STEPS.welcome);
-    const words = STRINGS.steps.welcome;
     const card = readCard();
-    let variant = "new";
-    if (this._answers.path === "join") {
-      variant = "synced";
-    } else if (card?.arc) {
-      variant = "arc";
-    }
-    section.dataset.card = variant;
-    section.dataset.path = this._answers.path;
-    section.querySelector("h1").textContent = card
-      ? words.heading(card.title)
-      : STRINGS.title;
-    section.querySelector(".sval-fr-body").textContent = words.cards[variant];
-    section.querySelector(".sval-fr-sync-text").textContent =
-      words.sync[syncing ? "here" : this._answers.path];
-    section.querySelector(".sval-fr-set-up-sync").hidden =
-      syncing || this._answers.path !== "new";
+    this._welcome = { card, syncing };
+    this._drawWelcome();
     if (importing) {
       this._import = {
         items: this._plan().map(entry => ({
@@ -4703,7 +5155,7 @@ const SvalFirstRunPage = {
       try {
         const box = await renderCard(document, card, { reveal: true });
         if (!this._gone) {
-          section.querySelector(".sval-fr-card-slot").append(box);
+          this._in(".sval-fr-card-slot", STEPS.welcome).append(box);
         }
       } catch (err) {
         SvalLog.warn(
@@ -4714,6 +5166,29 @@ const SvalFirstRunPage = {
     if (importing) {
       await this._runImport(this._import.items);
     }
+  },
+
+  /** Writes the welcome's greeting and its line about sync (`_welcome`). */
+  _drawWelcome() {
+    const section = this._section(STEPS.welcome);
+    const words = STRINGS.steps.welcome;
+    const { card, syncing } = this._welcome;
+    let variant = "new";
+    if (this._answers.path === "join") {
+      variant = "synced";
+    } else if (card?.arc) {
+      variant = "arc";
+    }
+    section.dataset.card = variant;
+    section.dataset.path = this._answers.path;
+    section.querySelector("h1").textContent = card
+      ? words.heading(card.title)
+      : STRINGS.title;
+    section.querySelector(".sval-fr-body").textContent = words.cards[variant];
+    section.querySelector(".sval-fr-sync-text").textContent =
+      words.sync[syncing ? "here" : this._answers.path];
+    section.querySelector(".sval-fr-set-up-sync").hidden =
+      syncing || this._answers.path !== "new";
   },
 
   /** @returns {object[]} the import plan the import step's Continue kept. */

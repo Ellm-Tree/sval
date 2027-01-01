@@ -214,63 +214,65 @@ export const SvalFavoritesMenu = {
     });
     // The commands Manage Favorites offers too, in the same order
     // ({@link favoriteMenuItems}), with what only this menu has: where a pin
-    // shows, a pin's moves along the row, and Manage Favorites itself.
-    const items = favoriteMenuItems((id, label) => {
-      switch (id) {
-        case "cut":
-        case "paste":
-          // This menu has no selection to cut from or paste into.
-          return null;
-        case "undo":
-          // Undo names Firefox's undo key, which {@link _onKey} answers here.
-          return {
-            id,
-            label,
-            key: { id: "key_undo", modifiers: "accel", key: "z" },
-          };
-        case "openIn":
-          return {
-            id,
-            label,
-            fill: () => lazy.openInItems(win),
-          };
-        case "showIn":
-          // Where a pin shows (pins spec §7), for a pin in the row.
-          return lazy.showInItem(
-            () => menu._svalTarget.guid,
-            () => {
-              const panel = win.SvalPanel;
-              return panel?.nodes ? lazy.showInWorkspaces(panel.nodes) : [];
-            },
-            err =>
-              SvalLog.error(
-                `favorites: a pin's scope was not saved: ${SvalLog.errorName(err)}`
-              )
-          );
-        // Each asks in a dialog here, where Manage Favorites edits in place.
-        case "rename":
-          return { id, label: text("favorites-menu-rename-dialog") };
-        case "editAddress":
-          return { id, label: text("favorites-menu-edit-address-dialog") };
-        case "newFolder":
-          return { id, label: text("favorites-menu-new-folder-dialog") };
-        case "moveTo":
-          return { id, label, fill: () => this._moveToItems(menu) };
-        case "moveUp":
-        case "moveDown":
-          return { id, label, key: lazy.MENU_KEYS[id] };
-        case "moveLeft":
-          return rowMove("left");
-        case "moveRight":
-          return rowMove("right");
-        case "manage":
-          return { id, label, key: { id: "manBookmarkKb" } };
-      }
-      return { id, label };
-    });
+    // shows, a pin's moves along the row, and Manage Favorites itself. Each
+    // opening names them in Sval's language then.
+    const build = () =>
+      favoriteMenuItems((id, label) => {
+        switch (id) {
+          case "cut":
+          case "paste":
+            // This menu has no selection to cut from or paste into.
+            return null;
+          case "undo":
+            // Undo names Firefox's undo key, which {@link _onKey} answers here.
+            return {
+              id,
+              label,
+              key: { id: "key_undo", modifiers: "accel", key: "z" },
+            };
+          case "openIn":
+            return {
+              id,
+              label,
+              fill: () => lazy.openInItems(win),
+            };
+          case "showIn":
+            // Where a pin shows (pins spec §7), for a pin in the row.
+            return lazy.showInItem(
+              () => menu._svalTarget.guid,
+              () => {
+                const panel = win.SvalPanel;
+                return panel?.nodes ? lazy.showInWorkspaces(panel.nodes) : [];
+              },
+              err =>
+                SvalLog.error(
+                  `favorites: a pin's scope was not saved: ${SvalLog.errorName(err)}`
+                )
+            );
+          // Each asks in a dialog here, where Manage Favorites edits in place.
+          case "rename":
+            return { id, label: text("favorites-menu-rename-dialog") };
+          case "editAddress":
+            return { id, label: text("favorites-menu-edit-address-dialog") };
+          case "newFolder":
+            return { id, label: text("favorites-menu-new-folder-dialog") };
+          case "moveTo":
+            return { id, label, fill: () => this._moveToItems(menu) };
+          case "moveUp":
+          case "moveDown":
+            return { id, label, key: lazy.MENU_KEYS[id] };
+          case "moveLeft":
+            return rowMove("left");
+          case "moveRight":
+            return rowMove("right");
+          case "manage":
+            return { id, label, key: { id: "manBookmarkKb" } };
+        }
+        return { id, label };
+      });
     const handle = SvalMenu.create(doc, {
       name: FAVORITES_CONTEXT_MENU_ID,
-      items,
+      build,
       onShowing: () => this._showing(win, menu),
       onCommand: (id, folder, event) => {
         if (lazy.onShowInCommand(id, event)) {

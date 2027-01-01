@@ -171,6 +171,16 @@ button:has(> .icon, > .spinner) {
   );
 }
 
+/* With an icon at the start, the caret sits at the centre of the other
+ * round end, so the two ends match: half the height less half the 12px
+ * caret and the border. */
+button:has(> .icon, > .spinner):has(> .caret) {
+  padding-inline-end: var(
+    --sval-button-padding-inline-end,
+    calc(var(--_height, var(--sval-button-height, 34px)) / 2 - 6px - var(--sval-button-border-width, 1px))
+  );
+}
+
 button:hover:not(:disabled) {
   border-color: var(--_hover-border);
   background-color: var(--_hover-fill);

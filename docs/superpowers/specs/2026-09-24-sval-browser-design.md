@@ -2306,11 +2306,13 @@ a time:
   request for a static `update.xml` per channel and platform, so the check
   reveals the channel and platform only, never the version, build, OS or
   locale.
-- **Language packs** (`download.sval.app`, translation spec §4 to §6):
-  never while Sval's language is English. Once the user picks another
-  language, Sval fetches the running release's signed list of packs and that
-  language's pack, and does so again for each release an update leads to.
-  The requests show the host the language and the Sval version.
+- **Language packs** (`download.sval.app`, translation spec §4 to §7):
+  Sval fetches the running release's signed list of packs where the user
+  chooses a language: at a new profile's first start, and when Settings ›
+  General is opened, once per session. That request shows the host the Sval
+  version. Sval fetches a pack only once the user picks a language other
+  than English, and fetches that pack and its list again for each release
+  an update leads to. Those requests show the language and the Sval version.
 
 - **Blocking lists**, from each list's publisher, on the lists' schedule
   (§10.3, decision 0102), and uBlock Origin's scriptlets at the one commit Sval

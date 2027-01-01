@@ -78,7 +78,7 @@
   const UNPAIR_STATE = "unpair";
 
   /** How long an agent waits for the user's answer, in seconds. */
-  const WAITS = [
+  const waitChoices = () => [
     ["300", text("agents-wait-minutes", { count: 5 })],
     ["900", text("agents-wait-minutes", { count: 15 })],
     ["1800", text("agents-wait-minutes", { count: 30 })],
@@ -88,7 +88,7 @@
   ];
 
   /** How long an unused agent Workspace is kept, in days; 0 keeps it. */
-  const RETENTIONS = [
+  const retentionChoices = () => [
     ["7", text("agents-retention-days", { count: 7 })],
     ["30", text("agents-retention-days", { count: 30 })],
     ["90", text("agents-retention-days", { count: 90 })],
@@ -340,7 +340,7 @@
                 label: text("agents-wait-label"),
                 description: text("agents-wait-description"),
               },
-              options: optionsOf(WAITS),
+              options: optionsOf(waitChoices()),
             },
             {
               id: "svalAgentsRetention",
@@ -350,7 +350,7 @@
                 label: text("agents-retention-label"),
                 description: text("agents-retention-description"),
               },
-              options: optionsOf(RETENTIONS),
+              options: optionsOf(retentionChoices()),
             },
           ],
         },

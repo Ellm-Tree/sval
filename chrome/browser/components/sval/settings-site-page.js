@@ -176,7 +176,7 @@
   const PERM_CHANGED = "perm-changed";
 
   /** The JavaScript card's choices, as `SvalJavascript.rules()` holds them. */
-  const JAVASCRIPT_CHOICES = [
+  const javascriptChoices = () => [
     ["", text("settings-sites-page-choice-default")],
     ["allow", text("settings-sites-page-javascript-allowed")],
     ["block", text("settings-sites-page-javascript-blocked")],
@@ -219,10 +219,10 @@
   const sizeOf = bytes => lazy.DownloadUtils.convertByteUnits(bytes).join(" ");
 
   /** What a workspace with no name reads as, as the panel draws it. */
-  const UNTITLED = text("settings-sites-page-data-untitled");
+  const untitledText = () => text("settings-sites-page-data-untitled");
 
   /** Why a jar did not clear: the only failure `SvalSiteData` reports. */
-  const NOT_CLEARED = text("settings-sites-page-data-not-cleared");
+  const notClearedText = () => text("settings-sites-page-data-not-cleared");
 
   const SvalSitePageSettings = {
     /**
@@ -1742,12 +1742,12 @@
       const control = inPrivateWindow()
         ? this._sitePageValue(
             "javascript",
-            new Map(JAVASCRIPT_CHOICES).get(value),
+            new Map(javascriptChoices()).get(value),
             value
           )
         : this._sitePageSelect(
             "javascript",
-            JAVASCRIPT_CHOICES,
+            javascriptChoices(),
             value,
             chosen => {
               if (chosen) {
@@ -2679,7 +2679,7 @@
         return text("settings-sites-page-data-place-shared");
       }
       return row.kind === "isolated"
-        ? row.name || UNTITLED
+        ? row.name || untitledText()
         : text("settings-sites-page-data-place-removed");
     },
 
@@ -2707,7 +2707,7 @@
         name = text("settings-sites-page-data-shared");
         label = name;
       } else if (row.kind === "isolated") {
-        name = row.name || UNTITLED;
+        name = row.name || untitledText();
         label = htmlElement(
           document,
           "span",
@@ -2731,7 +2731,7 @@
           "span",
           { className: "sval-site-data-failed" },
           ui._glyph("sc-alert"),
-          NOT_CLEARED
+          notClearedText()
         );
       }
 

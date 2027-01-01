@@ -42,21 +42,21 @@ const PAIRING_ENDED = {
 export function sayPairingEnded(why) {
   lazy.showNotice(
     PAIRING_NOTICE,
-    text(PAIRING_ENDED[why]),
+    () => text(PAIRING_ENDED[why]),
     [
       {
         key: "enter-code",
-        label: text("notices-pairing-enter-code"),
+        label: () => text("notices-pairing-enter-code"),
         run: async () => {
           const win = await lazy.SvalPeek.ordinaryWindow();
           win.SvalPanel.openSettingsPage("claim");
         },
       },
-      { key: "dismiss", label: text("notices-pairing-dismiss") },
+      { key: "dismiss", label: () => text("notices-pairing-dismiss") },
     ],
     {
       place: "toolbar",
-      title: text("notices-pairing-title"),
+      title: () => text("notices-pairing-title"),
       icon: "sync",
     }
   );
@@ -74,17 +74,17 @@ function saySearchEngineChanged(message) {
     [
       {
         key: "search-settings",
-        label: text("notices-search-settings"),
+        label: () => text("notices-search-settings"),
         run: async () => {
           const win = await lazy.SvalPeek.ordinaryWindow();
           win.openPreferences("paneSearch");
         },
       },
-      { key: "dismiss", label: text("notices-search-dismiss") },
+      { key: "dismiss", label: () => text("notices-search-dismiss") },
     ],
     {
       place: "toolbar",
-      title: text("notices-search-title"),
+      title: () => text("notices-search-title"),
       icon: "search",
     }
   );
@@ -97,7 +97,7 @@ function saySearchEngineChanged(message) {
  * @param {string} newEngine
  */
 export function saySearchEngineRemoved(oldEngine, newEngine) {
-  saySearchEngineChanged(
+  saySearchEngineChanged(() =>
     text("notices-search-engine-removed", { oldEngine, newEngine })
   );
 }
@@ -109,5 +109,7 @@ export function saySearchEngineRemoved(oldEngine, newEngine) {
  * @param {string} newEngine
  */
 export function saySearchSettingsReset(newEngine) {
-  saySearchEngineChanged(text("notices-search-settings-reset", { newEngine }));
+  saySearchEngineChanged(() =>
+    text("notices-search-settings-reset", { newEngine })
+  );
 }

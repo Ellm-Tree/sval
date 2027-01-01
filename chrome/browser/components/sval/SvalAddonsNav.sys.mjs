@@ -23,7 +23,10 @@ import {
   HTML_NS,
   htmlElement,
 } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/extensions.ftl");
 
@@ -136,7 +139,7 @@ function backToSettings(win) {
 /**
  * The row above the add-ons page's header that leads back to Settings, in
  * the form of Settings' own way back from a site's page: a round back
- * button, then the crumb.
+ * button, then the crumb. {@link wordAddonsPage} gives it its words.
  *
  * @param {Document} doc The add-ons page.
  * @returns {Element}
@@ -146,14 +149,11 @@ function backRow(doc) {
     id: "sval-addons-nav",
     className: "sval-addons-nav",
   });
-  nav.setAttribute("aria-label", text("extensions-addons-nav-label"));
   const back = htmlElement(doc, "button", {
     id: "sval-addons-back",
     className: "sval-addons-back",
     type: "button",
-    title: text("extensions-addons-back"),
   });
-  back.setAttribute("aria-label", text("extensions-addons-back"));
   back.append(
     htmlElement(doc, "span", { className: "sval-addons-back-glyph" })
   );
@@ -161,7 +161,6 @@ function backRow(doc) {
   const crumb = htmlElement(doc, "a", {
     id: "sval-addons-crumb",
     href: SETTINGS_URL,
-    textContent: text("extensions-addons-crumb"),
   });
   const separator = htmlElement(doc, "span", { textContent: "›" });
   separator.setAttribute("aria-hidden", "true");
@@ -180,8 +179,30 @@ function sourceNote(doc) {
   return Object.assign(doc.createElementNS(HTML_NS, "p"), {
     id: "sval-addons-source",
     className: "sval-addons-source",
-    textContent: text("extensions-addons-source"),
   });
+}
+
+/**
+ * Writes the words of what Sval adds to the add-ons page, in the language
+ * Sval is in.
+ *
+ * @param {Document} doc The add-ons page.
+ */
+function wordAddonsPage(doc) {
+  const nav = doc.getElementById("sval-addons-nav");
+  if (!nav) {
+    return;
+  }
+  nav.setAttribute("aria-label", text("extensions-addons-nav-label"));
+  const back = doc.getElementById("sval-addons-back");
+  back.title = text("extensions-addons-back");
+  back.setAttribute("aria-label", text("extensions-addons-back"));
+  doc.getElementById("sval-addons-crumb").textContent = text(
+    "extensions-addons-crumb"
+  );
+  doc.getElementById("sval-addons-source").textContent = text(
+    "extensions-addons-source"
+  );
 }
 
 /** @param {Document} doc The add-ons page, as its root is inserted. */
@@ -217,6 +238,8 @@ function mountAddonsPage(doc) {
     () => {
       const content = doc.getElementById("content");
       content?.prepend(backRow(doc), sourceNote(doc));
+      wordAddonsPage(doc);
+      onLanguageChange(win, () => wordAddonsPage(doc));
     },
     { once: true }
   );

@@ -19,6 +19,25 @@ first-run-progress = Setup progress
 # "Continue" is the label of first-run-continue.
 first-run-step-failed = Something went wrong. Click Continue to try again.
 
+## The language button, at the top of the introduction's first frame when
+## this release has language packs. Its label is the name of the language
+## { -brand-short-name } is in, and it opens a list of the languages, each
+## named in that language. Choosing one downloads it and puts first run in
+## it at once.
+
+# The button's tooltip, which a screen reader says after the language's
+# name.
+first-run-language = Language
+# The name of the bar under the button that fills as a language downloads,
+# which a screen reader says with its value.
+first-run-language-progress = Download progress
+# Shown under the button. { -brand-short-name } stays in the language it
+# was in.
+# Variables:
+#   $language (String) - The language's name in that language, such as
+#     "Deutsch".
+first-run-language-failed = { -brand-short-name } couldn't download { $language }.
+
 ## The introduction: four frames, each a heading and a body, with a moving
 ## picture of { -brand-short-name } above the last three.
 

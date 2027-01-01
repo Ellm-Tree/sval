@@ -19,6 +19,7 @@ import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs"
 import { SvalStem } from "moz-src:///browser/components/sval/SvalStem.sys.mjs";
 import { SvalMenu } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
 import { describePanelToggle } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
+import { onLanguageChange } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   PANEL_ID as PROTECTION_PANEL_ID,
   SvalProtectionButton,
@@ -263,6 +264,7 @@ export const SvalHeader = {
     const panelButton = doc.getElementById(PANEL_BUTTON_ID);
     if (panelButton) {
       describePanelToggle(panelButton);
+      onLanguageChange(win, () => describePanelToggle(panelButton));
       for (const type of ["mouseover", "focus"]) {
         panelButton.addEventListener(type, () =>
           describePanelToggle(panelButton)

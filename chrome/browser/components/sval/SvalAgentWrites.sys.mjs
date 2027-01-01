@@ -1059,49 +1059,61 @@ export function createWriteGate({
     const sites = [...new Set(batch.map(w => w.site).filter(Boolean))];
     // Writes from one page can be saved for its host or its whole site. The
     // pages of several hosts each keep their own answer.
-    const scope = sites.length === 1 ? scopeMenuOf(sites[0]) : undefined;
-    const choices = allowOrDeny();
-    if (scope) {
-      choices.push(
-        { id: "allow_always", label: text("agents-ask-writes-always-allow") },
-        { id: "deny_always", label: text("agents-ask-writes-always-deny") }
-      );
-    } else if (sites.length) {
-      const on = {
-        sites: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
-          type: "unit",
-          style: "short",
-        }).format(sites),
+    const scoped = sites.length === 1;
+    const decided = () => decidedWrites(store.policyOf(agent.agentId), batch);
+    /**
+     * @returns {object} The alert, formatted in the language Sval is in
+     *   when it is drawn.
+     */
+    const alert = () => {
+      const scope = scoped ? scopeMenuOf(sites[0]) : undefined;
+      const choices = allowOrDeny();
+      if (scope) {
+        choices.push(
+          {
+            id: "allow_always",
+            label: text("agents-ask-writes-always-allow"),
+          },
+          { id: "deny_always", label: text("agents-ask-writes-always-deny") }
+        );
+      } else if (sites.length) {
+        const on = {
+          sites: new Intl.ListFormat(Services.locale.appLocaleAsBCP47, {
+            type: "unit",
+            style: "short",
+          }).format(sites),
+        };
+        choices.push(
+          {
+            id: "allow_always",
+            label: text("agents-ask-writes-always-allow-sites", on),
+          },
+          {
+            id: "deny_always",
+            label: text("agents-ask-writes-always-deny-sites", on),
+          }
+        );
+      }
+      return {
+        kind: detail === LATE_DETAIL ? "late-writes" : "writes",
+        question: text("agents-ask-writes", { agent: agent.label }),
+        detail: text(detail),
+        items: itemsOf(batch),
+        choices,
+        defaultChoice: "deny",
+        scope,
+        decided,
       };
-      choices.push(
-        {
-          id: "allow_always",
-          label: text("agents-ask-writes-always-allow-sites", on),
-        },
-        {
-          id: "deny_always",
-          label: text("agents-ask-writes-always-deny-sites", on),
-        }
-      );
-    }
+    };
     let choice;
     let saveFor = sites;
     try {
       const answered = answerOf(
-        await ask(await whereToAsk(agent), {
-          kind: detail === LATE_DETAIL ? "late-writes" : "writes",
-          question: text("agents-ask-writes", { agent: agent.label }),
-          detail: text(detail),
-          items: itemsOf(batch),
-          choices,
-          defaultChoice: "deny",
-          scope,
-          decided: () => decidedWrites(store.policyOf(agent.agentId), batch),
-        }),
+        await ask(await whereToAsk(agent), alert),
         sites[0]
       );
       choice = answered.choice;
-      if (scope) {
+      if (scoped) {
         saveFor = [answered.name];
       }
     } catch (err) {

@@ -51,3 +51,32 @@ add_task(function the_pseudo_language_reaches_the_text() {
   );
   Assert.notEqual(text("downloads-status-starting"), plain);
 });
+
+/**
+ * Text that stays on show is read again once the language has changed, and
+ * by then a message comes back in the new language's `Localization`.
+ */
+add_task(async function a_redraw_runs_after_the_language_changes() {
+  const { onLanguageChange } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/sval/SvalText.sys.mjs"
+  );
+  const owner = {};
+  const closed = { closed: true };
+  let runs = 0;
+  let closedRuns = 0;
+  onLanguageChange(owner, () => {
+    throw new Error("one redraw failing stops no other");
+  });
+  const ran = new Promise(resolve => {
+    onLanguageChange(owner, () => {
+      runs++;
+      resolve();
+    });
+  });
+  onLanguageChange(closed, () => closedRuns++);
+  Services.obs.notifyObservers(null, "intl:app-locales-changed");
+  Assert.equal(runs, 0, "the redraw waits for every observer to have run");
+  await ran;
+  Assert.equal(runs, 1, "the redraw ran once");
+  Assert.equal(closedRuns, 0, "a closed window's redraw did not run");
+});

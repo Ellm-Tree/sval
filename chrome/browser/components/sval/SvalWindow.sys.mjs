@@ -30,6 +30,7 @@ import {
   SvalMenu,
 } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
 import { splitMenuItems } from "moz-src:///browser/components/sval/SvalPanelRowMenu.sys.mjs";
+import { onLanguageChange } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import { SvalPanelReveal } from "moz-src:///browser/components/sval/SvalPanelReveal.sys.mjs";
 import { SvalToolbar } from "moz-src:///browser/components/sval/SvalToolbar.sys.mjs";
 import { SvalCritical } from "moz-src:///browser/components/sval/SvalCritical.sys.mjs";
@@ -162,7 +163,12 @@ function removeBookmarksToolbar(doc) {
     .setCharPref(BOOKMARKS_TOOLBAR_PREF, "never");
   Services.prefs.lockPref(BOOKMARKS_TOOLBAR_PREF);
   const bar = doc.getElementById("PersonalToolbar");
-  for (const name of ["data-l10n-id", "data-l10n-attrs", "toolbarname"]) {
+  for (const name of [
+    "data-l10n-id",
+    "data-l10n-attrs",
+    "toolbarname",
+    "aria-label",
+  ]) {
     bar?.removeAttribute(name);
   }
   doc
@@ -286,38 +292,48 @@ function fitSplitViewMenu(doc) {
   if (!menu) {
     return;
   }
-  const items = splitMenuItems();
-  SvalMenu.fill(
-    menu,
-    [
-      items.addTabToSplit,
-      items.separate,
-      items.movePaneLeft,
-      items.movePaneRight,
-      {
-        id: "reverseTabs",
-        l10n: { id: "split-view-menuitem-reverse-tabs" },
-        attributes: { command: "splitViewCmd_reverseTabs" },
-      },
-      items.renameSplit,
-      "separator",
-      {
-        id: "closeTabs",
-        l10n: { id: "split-view-menuitem-close-both-tabs" },
-        attributes: { command: "splitViewCmd_closeTabs" },
-      },
-      {
-        id: "closeTab",
-        l10n: { id: "split-view-menuitem-close-tab" },
-        attributes: { id: "sval-split-view-close-tab" },
-      },
-    ],
-    { look: null }
-  );
+  const commands = Object.keys(splitMenuItems());
+  const fill = () => {
+    const items = splitMenuItems();
+    SvalMenu.fill(
+      menu,
+      [
+        items.addTabToSplit,
+        items.separate,
+        items.movePaneLeft,
+        items.movePaneRight,
+        {
+          id: "reverseTabs",
+          l10n: { id: "split-view-menuitem-reverse-tabs" },
+          attributes: { command: "splitViewCmd_reverseTabs" },
+        },
+        items.renameSplit,
+        "separator",
+        {
+          id: "closeTabs",
+          l10n: { id: "split-view-menuitem-close-both-tabs" },
+          attributes: { command: "splitViewCmd_closeTabs" },
+        },
+        {
+          id: "closeTab",
+          l10n: { id: "split-view-menuitem-close-tab" },
+          attributes: { id: "sval-split-view-close-tab" },
+        },
+      ],
+      { look: null }
+    );
+  };
+  fill();
   const itemOf = id => menu.querySelector(`[${MENU_ID_ATTR}="${id}"]`);
-  const closeAll = itemOf("closeTabs");
 
   const win = doc.defaultView;
+  // The row menu's items are worded as they are read, so they are read
+  // again in the language Sval changes to.
+  onLanguageChange(win, () => {
+    if (menu.state === "closed") {
+      fill();
+    }
+  });
   // The pane whose footer opened the menu, or null for the toolbar's
   // button, as the menu shows.
   let pane = null;
@@ -339,6 +355,7 @@ function fitSplitViewMenu(doc) {
     for (const id of ["movePaneLeft", "movePaneRight"]) {
       itemOf(id).hidden = !pane;
     }
+    const closeAll = itemOf("closeTabs");
     closeAll.hidden = !!pane;
     itemOf("closeTab").hidden = !pane;
     doc.l10n.setAttributes(
@@ -354,7 +371,7 @@ function fitSplitViewMenu(doc) {
       if (pane && !pane.closing) {
         SvalTabBrowser.of(win).closeTabs([pane]);
       }
-    } else if (id in items) {
+    } else if (commands.includes(id)) {
       win.SvalPanel?.rowMenu.runSplitCommand(
         id,
         pane ?? SvalTabBrowser.of(win).selectedTab

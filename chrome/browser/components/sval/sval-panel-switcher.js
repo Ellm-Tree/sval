@@ -251,7 +251,10 @@ Object.assign(SvalPanel, {
       {
         onPick: (row, event) => this._onFavoritesCommand(row, event),
         footer: {
-          label: this._text("panel-favorites-manage"),
+          // Read as the menu fills, in the language Sval is in then.
+          get label() {
+            return SvalPanel._text("panel-favorites-manage");
+          },
           run: () => this._modules.SvalFavoritesEditor.open(window),
         },
       }

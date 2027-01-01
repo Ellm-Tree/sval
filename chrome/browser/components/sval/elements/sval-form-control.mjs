@@ -4,6 +4,45 @@
 import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 
+// A page of the web's privilege draws these elements too, and has no
+// `ChromeUtils`: its words come from its parent, which sends them again.
+const onLanguageChange =
+  typeof ChromeUtils === "undefined"
+    ? null
+    : ChromeUtils.importESModule(
+        "moz-src:///browser/components/sval/SvalText.sys.mjs"
+      ).onLanguageChange;
+
+/** The connected elements of this document that draw text of Sval's. */
+const worded = new Set();
+
+let watching = false;
+
+/**
+ * Has an element drawn again when Sval's language changes, while it is
+ * connected: one whose `render` formats text (`textFrom`) shows the
+ * language it was last drawn in until then.
+ *
+ * @param {LitElement} el
+ * @param {boolean} connected Whether it has connected, as against
+ *   disconnected.
+ */
+export function drawInLanguage(el, connected) {
+  if (!connected) {
+    worded.delete(el);
+    return;
+  }
+  worded.add(el);
+  if (!watching && onLanguageChange) {
+    watching = true;
+    onLanguageChange(window, () => {
+      for (const one of worded) {
+        one.requestUpdate();
+      }
+    });
+  }
+}
+
 /**
  * The flags of a `ValidityState`, which `ElementInternals.setValidity`
  * takes by name.
@@ -169,6 +208,12 @@ export class SvalFormControl extends MozLitElement {
     // A label made around the element moves it, so its labels are read again
     // each time it connects.
     this.labelsChanged++;
+    drawInLanguage(this, true);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    drawInLanguage(this, false);
   }
 
   formDisabledCallback() {

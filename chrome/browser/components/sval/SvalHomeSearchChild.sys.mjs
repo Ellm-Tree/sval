@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
  * Copyright 2026 Ellm Tree, Inc. */
 
+import { onLanguageChange } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
 /** The requests the page makes, by their names. */
 const REQUESTS = new Set([
   "Placeholder",
@@ -32,6 +34,18 @@ const PICKS = new Set(["Pick", "Choose", "Dismiss", "Menu", "EngineMenu"]);
  * in an event reads as another name once it is a message's.
  */
 export class SvalHomeSearchChild extends JSWindowActorChild {
+  actorCreated() {
+    // The page keeps the placeholder and its engine button's name, which
+    // the parent formats, so it is given them again in the new language.
+    // The parent's language has changed by the time this process hears of
+    // the change (`ContentParent::Observe` sends it on the same topic).
+    onLanguageChange(this, () => {
+      this.#answer("Placeholder").catch(() => {
+        // The page has gone, and has nothing left to show.
+      });
+    });
+  }
+
   async handleEvent(event) {
     if (event.type === "pageshow") {
       this.sendAsyncMessage("Shown");
@@ -47,21 +61,31 @@ export class SvalHomeSearchChild extends JSWindowActorChild {
       return;
     }
     if (type === "Placeholder" || type === "Paste" || type === "Choose") {
-      let answer;
-      try {
-        answer = await this.sendQuery(type, data);
-      } catch (e) {
-        // The page's tab or window closed before the parent answered, and
-        // there is no page left to answer.
-        if (DOMException.isInstance(e) && e.name === "AbortError") {
-          return;
-        }
-        throw e;
-      }
-      this.#fire(type, answer);
+      await this.#answer(type, data);
     } else {
       this.sendAsyncMessage(type, data);
     }
+  }
+
+  /**
+   * Asks the parent, and gives the page its answer.
+   *
+   * @param {string} type One of the requests the parent answers.
+   * @param {any} [data]
+   */
+  async #answer(type, data) {
+    let answer;
+    try {
+      answer = await this.sendQuery(type, data);
+    } catch (e) {
+      // The page's tab or window closed before the parent answered, and
+      // there is no page left to answer.
+      if (DOMException.isInstance(e) && e.name === "AbortError") {
+        return;
+      }
+      throw e;
+    }
+    this.#fire(type, answer);
   }
 
   receiveMessage(message) {

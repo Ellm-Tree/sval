@@ -3,6 +3,7 @@
 
 import { html, nothing } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
+import { drawInLanguage } from "chrome://browser/content/sval/elements/sval-form-control.mjs";
 
 const { iconURL } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalIcons.sys.mjs"
@@ -521,6 +522,12 @@ export class SvalRow extends MozLitElement {
   connectedCallback() {
     super.connectedCallback();
     drawAtOnce(this);
+    drawInLanguage(this, true);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    drawInLanguage(this, false);
   }
 
   updated(changes) {

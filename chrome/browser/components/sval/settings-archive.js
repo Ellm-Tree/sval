@@ -44,12 +44,13 @@
   const PEEK_DEFAULT_MINUTES = 360;
 
   /** How each Peek time reads, by minutes. */
-  const PEEK_TIMES = Object.freeze({
-    60: text("settings-archive-peeks-after-hour"),
-    360: text("settings-archive-peeks-after-six-hours"),
-    1440: text("settings-archive-peeks-after-day"),
-    10080: text("settings-archive-peeks-after-week"),
-  });
+  const peekTimes = () =>
+    Object.freeze({
+      60: text("settings-archive-peeks-after-hour"),
+      360: text("settings-archive-peeks-after-six-hours"),
+      1440: text("settings-archive-peeks-after-day"),
+      10080: text("settings-archive-peeks-after-week"),
+    });
 
   window.SvalArchiveSettings = {
     GROUP_ID,
@@ -116,7 +117,7 @@
             controlAttrs: { label: text("settings-archive-peeks-after") },
             options: IDLE_CHOICES.filter(minutes => minutes).map(minutes => ({
               value: String(minutes),
-              controlAttrs: { label: PEEK_TIMES[minutes] },
+              controlAttrs: { label: peekTimes()[minutes] },
             })),
           },
         ],

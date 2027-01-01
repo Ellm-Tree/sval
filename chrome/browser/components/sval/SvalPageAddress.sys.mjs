@@ -13,7 +13,10 @@
  */
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/common.ftl");
 
@@ -70,17 +73,20 @@ export class PageAddress {
       {
         type: "button",
         className: "sval-page-shield",
-        title: text("page-address-privacy"),
-        attrs: {
-          "aria-label": text("page-address-privacy"),
-          "aria-haspopup": "dialog",
-        },
+        attrs: { "aria-haspopup": "dialog" },
       },
       htmlElement(doc, "span", {
         className: "sval-prot-glyph",
         attrs: { "aria-hidden": "true" },
       })
     );
+    const label = () => {
+      this.shield.title = text("page-address-privacy");
+      this.shield.setAttribute("aria-label", text("page-address-privacy"));
+    };
+    label();
+    // The address is its own owner: a window opens and closes many.
+    onLanguageChange(this, label);
     this.shield.addEventListener("click", event => {
       lazy.protection.SvalProtectionButton.forWindow(win)?.open({
         focus: event.inputSource === win.MouseEvent.MOZ_SOURCE_KEYBOARD,

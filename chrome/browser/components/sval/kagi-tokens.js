@@ -10,19 +10,30 @@
 const { SvalKagiPrivacyPass } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalKagiPrivacyPass.sys.mjs"
 );
-const { textFrom } = ChromeUtils.importESModule(
+const { onLanguageChange } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalText.sys.mjs"
 );
-const text = textFrom("sval/settings.ftl");
 
 const until = SvalKagiPrivacyPass.outUntil();
-if (until > Date.now()) {
+
+/**
+ * Names the day in the page's line, as the line's own message: Gecko then
+ * writes the line, and writes it again when Sval's language changes. The
+ * day is written in the language of the moment, so a change names it again.
+ */
+function showReset() {
   const date = new Date(until).toLocaleDateString(undefined, {
     month: "long",
     day: "numeric",
   });
-  document.getElementById("sval-kagi-tokens-reset").textContent = text(
+  document.l10n.setAttributes(
+    document.getElementById("sval-kagi-tokens-reset"),
     "settings-kagi-tokens-reset",
     { date }
   );
+}
+
+if (until > Date.now()) {
+  showReset();
+  onLanguageChange(window, showReset);
 }

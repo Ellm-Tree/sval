@@ -44,7 +44,10 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
 
@@ -1914,7 +1917,6 @@ function buildHeader(win) {
   icon.alt = "";
   icon.src = APP_ICON;
   const word = htmlElement(doc, "span", { className: "sval-peek-word" });
-  word.textContent = text("peek-tag");
   const count = htmlElement(doc, "span", { className: "sval-peek-count" });
   const chevron = htmlElement(doc, "span", { className: "sval-peek-chevron" });
   tag.append(icon, word, count, chevron);
@@ -1945,7 +1947,6 @@ function buildHeader(win) {
   });
   const more = htmlElement(doc, "button", { id: "sval-peek-open-more" });
   more.type = "button";
-  more.setAttribute("aria-label", text("peek-open-elsewhere"));
   more.setAttribute("aria-haspopup", "menu");
   more.addEventListener("click", () =>
     openWorkspaceMenu(win).catch(err =>
@@ -1982,7 +1983,6 @@ function buildHeader(win) {
   const heading = htmlElement(doc, "span", {
     className: "sval-peek-switcher-heading",
   });
-  heading.textContent = text("peek-switcher-label");
   header.append(
     heading,
     htmlElement(doc, "span", { className: "sval-peek-switcher-count" })
@@ -1995,7 +1995,6 @@ function buildHeader(win) {
     className: "sval-peek-switcher-close-all",
   });
   closeAll.type = "button";
-  closeAll.textContent = text("peek-switcher-close-all");
   closeAll.addEventListener("click", () => {
     switcher.hidePopup();
     for (const peer of peersOf(win)) {
@@ -2007,6 +2006,23 @@ function buildHeader(win) {
   });
   footer.append(closeAll);
   switcher.append(header, rows, footer);
+
+  const label = () => {
+    word.textContent = text(
+      sessionOf(win) !== null ? "peek-tag-private" : "peek-tag"
+    );
+    more.setAttribute("aria-label", text("peek-open-elsewhere"));
+    menu.popup.setAttribute("aria-label", text("peek-open-elsewhere"));
+    switcher.setAttribute("aria-label", text("peek-switcher-label"));
+    heading.textContent = text("peek-switcher-label");
+    closeAll.textContent = text("peek-switcher-close-all");
+  };
+  label();
+  onLanguageChange(win, () => {
+    label();
+    renderTags();
+    renderOpenButton(win);
+  });
 }
 
 let initialized = false;

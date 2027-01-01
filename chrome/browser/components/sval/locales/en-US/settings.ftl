@@ -108,6 +108,22 @@ settings-confirmations-many-tabs = Ask before opening many tabs at once
 settings-language-label = { -brand-short-name }'s language
 settings-language-description = The language of { -brand-short-name }'s menus, messages, and notifications.
 settings-language-preferred = Language
+settings-language-keywords = language locale translation
+# Under the Language menu, while a language downloads.
+# Variables:
+#   $language (String) - The language's name in that language, such as
+#     "Deutsch".
+#   $share (Number) - How much of the download is done, from 0 to 1.
+settings-language-downloading = { -brand-short-name } is downloading { $language } ({ NUMBER($share, style: "percent") }).
+# Variables:
+#   $language (String) - The language's name in that language.
+settings-language-download-failed = { -brand-short-name } couldn't download { $language }.
+# Under the name of the language { -brand-short-name } is in, when the list
+# of the other languages didn't load.
+settings-language-list-failed = { -brand-short-name } couldn't load the other languages.
+# The button beside settings-language-download-failed and
+# settings-language-list-failed.
+settings-language-try-again = Try again
 settings-website-language-label = Website language
 # "Tell sites all your languages" is site-fp-all-languages-label in
 # site.ftl, "Privacy and protection" is settings-pane-privacy and

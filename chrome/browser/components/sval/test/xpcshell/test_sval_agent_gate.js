@@ -178,8 +178,10 @@ async function gateWith({
   const gate = createAgentGate({
     store,
     ask: (win, options) => {
-      asked.push({ win, options });
-      return answer(options);
+      // The question is given as what words it, read as the alert is drawn.
+      const question = options();
+      asked.push({ win, options: question });
+      return answer(question);
     },
     agentWindow: async workspaceId => {
       windowsFor.push(workspaceId);

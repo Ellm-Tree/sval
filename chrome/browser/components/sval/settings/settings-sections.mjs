@@ -30,6 +30,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   TRANSPARENCY_PREF:
     "moz-src:///browser/components/sval/SvalTransparency.sys.mjs",
   openSvalDialogPage: "moz-src:///browser/components/sval/SvalDialog.sys.mjs",
+  SvalLanguages: "moz-src:///browser/components/sval/SvalLanguages.sys.mjs",
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
   ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
 });
@@ -1071,14 +1072,199 @@ function spellCheckItems() {
 }
 
 /**
- * General's three language sections, each Firefox's settings: Sval's own
- * language, the languages websites are asked for, and spelling.
+ * The rows of General's "Sval's language": a menu of the languages the
+ * release has, each by its own name, and under it a row that says what the
+ * menu can't: a pack downloading, a download that failed, or a list of
+ * languages that didn't load.
+ *
+ * Choosing a language installs its pack and makes it Sval's
+ * (`SvalLanguages.setLanguage`), which leaves Website language as it was.
+ * Sval is in the language once that ends.
+ *
+ * @returns {object[]} The rows.
+ */
+function ownLanguageItems() {
+  /**
+   * `languages` is the release's, null until its list has loaded.
+   * `downloading` is `{ code, share }` while a pack downloads, `share` the
+   * part done. `failed` is the language whose pack could not be had.
+   */
+  const card = {
+    languages: null,
+    listFailed: false,
+    downloading: null,
+    failed: null,
+  };
+  const redraws = new Set();
+  const redraw = () => redraws.forEach(emitChange => emitChange());
+  const watch = emitChange => {
+    redraws.add(emitChange);
+    return () => redraws.delete(emitChange);
+  };
+  const chosen = () => Services.locale.requestedLocale;
+  const nameOf = code =>
+    card.languages?.find(language => language.code === code)?.name ??
+    lazy.SvalLanguages.nameOf(code);
+
+  const load = async () => {
+    card.languages = null;
+    card.listFailed = false;
+    redraw();
+    try {
+      card.languages = await lazy.SvalLanguages.languages();
+    } catch {
+      card.listFailed = true;
+    }
+    redraw();
+  };
+
+  const choose = async code => {
+    card.failed = null;
+    // A language whose pack is in place changes at once, with no download
+    // to show.
+    if (!Services.locale.availableLocales.includes(code)) {
+      card.downloading = { code, share: 0 };
+    }
+    redraw();
+    try {
+      await lazy.SvalLanguages.setLanguage(code, {
+        onProgress(got, of) {
+          card.downloading = { code, share: of > 0 ? got / of : 0 };
+          redraw();
+        },
+      });
+    } catch {
+      card.failed = code;
+    }
+    card.downloading = null;
+    redraw();
+  };
+
+  /** What the row under the menu says, or null for nothing. */
+  const said = () => {
+    if (card.downloading) {
+      return {
+        state: "downloading",
+        label: text("settings-language-downloading", {
+          language: nameOf(card.downloading.code),
+          share: card.downloading.share,
+        }),
+      };
+    }
+    if (card.failed) {
+      return {
+        state: "download-failed",
+        label: text("settings-language-download-failed", {
+          language: nameOf(card.failed),
+        }),
+        action: text("settings-language-try-again"),
+      };
+    }
+    if (card.listFailed) {
+      return {
+        state: "list-failed",
+        label: nameOf(chosen()),
+        description: text("settings-language-list-failed"),
+        action: text("settings-language-try-again"),
+      };
+    }
+    // With one language there is nothing to choose, so the row names it
+    // where the menu would.
+    if ((card.languages?.length ?? 0) < 2) {
+      return { state: "only", label: nameOf(chosen()) };
+    }
+    return null;
+  };
+
+  Preferences.addSetting({
+    id: "svalLanguage",
+    setup(emitChange) {
+      const unwatch = watch(emitChange);
+      Services.obs.addObserver(emitChange, "intl:requested-locales-changed");
+      load();
+      return () => {
+        unwatch();
+        Services.obs.removeObserver(
+          emitChange,
+          "intl:requested-locales-changed"
+        );
+      };
+    },
+    visible: () => (card.languages?.length ?? 0) > 1,
+    disabled: () => !!card.downloading,
+    get: () => card.downloading?.code ?? chosen(),
+    set(code) {
+      choose(code);
+    },
+    getControlConfig: config => ({
+      ...config,
+      options: (card.languages ?? []).map(language => ({
+        value: language.code,
+        controlAttrs: { label: language.name },
+      })),
+    }),
+  });
+  Preferences.addSetting({
+    id: "svalLanguageStatus",
+    setup: watch,
+    visible: () => !!said(),
+    getControlConfig(config) {
+      const { state, label, description, action } = said() ?? {};
+      return {
+        ...config,
+        controlAttrs: {
+          ...config.controlAttrs,
+          label,
+          description,
+          "data-state": state,
+        },
+        options: action
+          ? [
+              {
+                control: "moz-button",
+                slot: "actions",
+                controlAttrs: { label: action, action: state },
+              },
+            ]
+          : [],
+      };
+    },
+    onUserClick(event) {
+      switch (event.target.closest?.("[action]")?.getAttribute("action")) {
+        case "download-failed":
+          choose(card.failed);
+          break;
+        case "list-failed":
+          load();
+          break;
+      }
+    },
+  });
+  return [
+    {
+      id: "svalLanguage",
+      control: "sval-select",
+      controlAttrs: { label: text("settings-language-preferred") },
+    },
+    { id: "svalLanguageStatus", control: "moz-box-item" },
+  ];
+}
+
+/**
+ * General's three language sections: Sval's own language, the languages
+ * websites are asked for, and spelling. The last two are Firefox's
+ * settings.
  */
 function registerLanguage() {
-  registerAs("svalBrowserLanguage", "browserLanguage", "language", {
-    label: text("settings-language-label"),
-    description: text("settings-language-description"),
-    words: { browserLanguagePreferred: [text("settings-language-preferred")] },
+  SettingGroupManager.registerGroup("svalBrowserLanguage", {
+    headingLevel: 2,
+    icon: "language",
+    controlAttrs: {
+      label: text("settings-language-label"),
+      description: text("settings-language-description"),
+      searchkeywords: text("settings-language-keywords"),
+    },
+    items: ownLanguageItems(),
   });
   SettingGroupManager.registerGroup("svalWebsiteLanguage", {
     headingLevel: 2,

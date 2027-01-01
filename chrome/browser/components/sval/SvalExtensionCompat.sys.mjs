@@ -85,7 +85,7 @@ function warnedIds() {
  */
 function remove(addon, then) {
   return {
-    label: text("extensions-compat-remove"),
+    label: () => text("extensions-compat-remove"),
     run: () => {
       then?.();
       // A synced extension, while another device syncs, asks where to go
@@ -140,11 +140,11 @@ function warn(addon, { open = false } = {}) {
   }
   showNotice(
     `${warning}:${addon.id}`,
-    text(WARNING_TEXT[warning], { name: addon.name }),
+    () => text(WARNING_TEXT[warning], { name: addon.name }),
     [
       remove(addon, () => markWarned(addon.id)),
       {
-        label: text("extensions-compat-keep"),
+        label: () => text("extensions-compat-keep"),
         run: () => markWarned(addon.id),
       },
     ],

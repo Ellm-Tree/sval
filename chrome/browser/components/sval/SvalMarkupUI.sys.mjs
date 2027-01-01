@@ -14,7 +14,10 @@
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   MARKUP_SIDEBAR,
   SIDEBAR_CHANGED,
@@ -140,6 +143,7 @@ export const SvalMarkupUI = {
     followSidebar();
     const tab = buildTab(win);
     const draw = () => drawTab(win, tab);
+    onLanguageChange(win, draw);
     const onSelect = () => {
       this.selected(win);
       lazy.SvalTabBrowser.of(win).selectedBrowser?.insertAdjacentElement(
@@ -498,12 +502,7 @@ function buildTab(win) {
     attrs: { class: "shown", type: "button" },
   });
   const share = htmlElement(doc, "button", {
-    attrs: {
-      class: "share",
-      type: "button",
-      "aria-label": text("markup-tab-share"),
-      title: text("markup-tab-share"),
-    },
+    attrs: { class: "share", type: "button" },
   });
   share.addEventListener("click", () =>
     SvalMarkupUI.share(lazy.SvalTabBrowser.of(win).selectedBrowser, share)
@@ -557,9 +556,12 @@ function drawTab(win, tab) {
   // Open notes show only while notes show.
   open.disabled = !shown;
   // Share sends the page's own notes, which a private window has none of.
-  tab.querySelector(".share").disabled = !SvalMarkupParent.of(
-    browser
-  )?.markup.some(note => !note.fromLink);
+  const share = tab.querySelector(".share");
+  share.disabled = !SvalMarkupParent.of(browser)?.markup.some(
+    note => !note.fromLink
+  );
+  share.setAttribute("aria-label", text("markup-tab-share"));
+  share.setAttribute("title", text("markup-tab-share"));
   const eye = tab.querySelector(".shown");
   const label = text(shown ? "markup-tab-hide" : "markup-tab-show");
   eye.setAttribute("aria-pressed", String(shown));

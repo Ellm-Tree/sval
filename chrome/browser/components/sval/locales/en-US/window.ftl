@@ -63,6 +63,9 @@ menubar-more-menus = More menus
 
 # The toolbar's name, said by a screen reader.
 toolbar-label = Toolbar
+# The name a screen reader says for the group of extension buttons the user
+# pinned to the toolbar.
+toolbar-pinned-extensions = Pinned extensions
 # Shows and hides the Workspace panel.
 toolbar-workspaces = Workspaces
 toolbar-workspaces-tooltip = Show or hide Workspaces

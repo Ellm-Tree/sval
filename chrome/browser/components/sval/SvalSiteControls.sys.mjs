@@ -121,7 +121,10 @@ import {
   cleanAddressOf,
   copyCleanAddress,
 } from "moz-src:///browser/components/sval/SvalTabActions.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/site.ftl");
 
@@ -1039,6 +1042,14 @@ class SiteControls {
     lifetime.pref(KEEP_LINKS_BRANCH, update);
     lifetime.pref(IDENTIFY_AS_CHROME_BRANCH, update);
     this.update();
+    onLanguageChange(win, () => {
+      panel.setAttribute("aria-label", text("site-menu-label"));
+      // The live cells keep their names until what they show changes
+      // (`drawLive`).
+      const cells = doc.querySelector(`#${LIVE_ID} .sval-live-cells`);
+      delete cells?.dataset.key;
+      this.update();
+    });
   }
 
   menuButton() {

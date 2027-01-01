@@ -29,7 +29,10 @@ import {
 import { drawRequest } from "moz-src:///browser/components/sval/SvalAgentRequestLine.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
 
@@ -248,6 +251,9 @@ function panelFor(win) {
       handle.popup.removeAttribute("noautofocus");
     },
   });
+  onLanguageChange(win, () =>
+    handle.popup.setAttribute("aria-label", text("notices-panel-label"))
+  );
   panels.set(win, handle);
   return handle;
 }
@@ -274,6 +280,8 @@ export const SvalNoticesButton = {
       { once: true }
     );
     this.update(win);
+    // An open popover's lines are read again from what raised them.
+    onLanguageChange(win, update);
   },
 
   /**

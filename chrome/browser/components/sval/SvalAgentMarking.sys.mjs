@@ -151,7 +151,10 @@ import {
   POLITE_RATE_PREF,
   setPolite,
 } from "moz-src:///browser/components/sval/SvalAgentPolite.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/agents.ftl");
 
@@ -435,6 +438,12 @@ export class AgentWindowMarking {
    */
   constructor(win) {
     this.#win = win;
+    onLanguageChange(win, () => {
+      if (this.#label) {
+        this.#labelOverlay();
+        this.update(this.#label);
+      }
+    });
   }
 
   /** @returns {string|null} The agent's label, or null. */
@@ -1484,8 +1493,6 @@ export class AgentWindowMarking {
       className: "sval-agent-take",
     });
     take.id = `sval-agent-take-${nextId}`;
-    take.textContent = text("agents-overlay-take");
-    take.title = text("agents-overlay-take-tooltip");
     card.setAttribute("aria-describedby", take.id);
     // `click` comes from a press of the mouse, or from Enter or Space on the
     // focused button, and from nothing else.
@@ -1493,21 +1500,16 @@ export class AgentWindowMarking {
     const stop = htmlElement(this.#win.document, "button", {
       className: "sval-agent-stop",
     });
-    stop.textContent = text("agents-overlay-stop");
-    stop.title = text("agents-overlay-stop-tooltip");
     stop.addEventListener("click", () => this.#setStopped(true));
     const resume = htmlElement(this.#win.document, "button", {
       className: "sval-agent-resume",
     });
-    resume.textContent = text("agents-overlay-resume");
-    resume.title = text("agents-overlay-resume-tooltip");
     resume.hidden = true;
     resume.addEventListener("click", () => this.#setStopped(false));
     const challenge = htmlElement(this.#win.document, "p", {
       className: "sval-agent-challenge",
     });
     challenge.id = `sval-agent-challenge-${nextId}`;
-    challenge.textContent = challengeText();
     challenge.hidden = true;
     // What the agent is doing now (`AGENT_ACTIVITY_TOPIC`), read out as it
     // changes.
@@ -1561,7 +1563,31 @@ export class AgentWindowMarking {
     overlay.append(titlebar, card);
     overlay.addEventListener("click", this);
     doc.body.append(overlay);
+    this.#labelOverlay(overlay);
     return overlay;
+  }
+
+  /**
+   * Puts the words that never change with the agent's state on the
+   * overlay's card, in Sval's language.
+   *
+   * @param {?Element} [overlay] The overlay, the window's by default.
+   */
+  #labelOverlay(overlay = this.#overlay) {
+    if (!overlay) {
+      return;
+    }
+    const take = overlay.querySelector(".sval-agent-take");
+    take.textContent = text("agents-overlay-take");
+    take.title = text("agents-overlay-take-tooltip");
+    const stop = overlay.querySelector(".sval-agent-stop");
+    stop.textContent = text("agents-overlay-stop");
+    stop.title = text("agents-overlay-stop-tooltip");
+    const resume = overlay.querySelector(".sval-agent-resume");
+    resume.textContent = text("agents-overlay-resume");
+    resume.title = text("agents-overlay-resume-tooltip");
+    overlay.querySelector(".sval-agent-challenge").textContent =
+      challengeText();
   }
 
   /**

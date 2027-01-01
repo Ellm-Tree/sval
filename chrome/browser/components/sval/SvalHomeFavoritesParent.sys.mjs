@@ -32,7 +32,10 @@ import {
   slotsIn,
 } from "moz-src:///browser/components/sval/SvalPinsModel.sys.mjs";
 
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/common.ftl");
 
@@ -204,6 +207,8 @@ export class SvalHomeFavoritesParent extends JSWindowActorParent {
           );
           Services.obs.addObserver(this.#observer, WINDOW_WORKSPACE_TOPIC);
           Services.prefs.addObserver(HOME_FAVORITES_PREF, this.#observer);
+          // The page shows text this actor formats for it.
+          onLanguageChange(this, () => this.#observer.observe());
         }
         return this.#send();
       case "Open":

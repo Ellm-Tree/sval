@@ -33,12 +33,12 @@
   const RELEASE_CANDIDATES_PREF = "browser.sval.update.releaseCandidates";
 
   /** How much `SvalLog` writes, with each level's name. */
-  const LOG_LEVELS = [
-    [text("settings-log-level-off"), "Off"],
+  const logLevels = () => [
+    ["Off", text("settings-log-level-off")],
     ["Error", text("settings-log-level-error")],
     ["Warn", text("settings-log-level-warn")],
-    [text("settings-log-level-info"), "Info"],
-    [text("settings-log-level-debug"), "Debug"],
+    ["Info", text("settings-log-level-info")],
+    ["Debug", text("settings-log-level-debug")],
     ["All", text("settings-log-level-all")],
   ];
 
@@ -110,7 +110,7 @@
                 id: "sval-loglevel",
                 label: text("settings-log-level-choose"),
               },
-              options: LOG_LEVELS.map(([value, label]) => ({
+              options: logLevels().map(([value, label]) => ({
                 value,
                 controlAttrs: { label },
               })),

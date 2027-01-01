@@ -18,6 +18,13 @@ Object.assign(SvalPanel, {
     "moz-src:///browser/components/sval/SvalText.sys.mjs"
   ).textFrom("sval/first-run.ftl"),
 
+  /** @returns {object} `SvalLanguages`, loaded when first run asks. */
+  _firstRunLanguages() {
+    return ChromeUtils.importESModule(
+      "moz-src:///browser/components/sval/SvalLanguages.sys.mjs"
+    ).SvalLanguages;
+  },
+
   /** How long first run's cloud panel waits for a folder's listing. */
   _firstRunListingMs: 20_000,
 
@@ -564,6 +571,17 @@ Object.assign(SvalPanel, {
       },
       signInToKagi: url => this.signInToKagi(url),
       kagiSignedIn: async () => this._modules.SvalKagi.signedIn(),
+      languages: async () => {
+        const languages = await this._firstRunLanguages().languages();
+        return { current: Services.locale.appLocaleAsBCP47, languages };
+      },
+      // First run's choice is also the language sites are asked for.
+      setLanguage: async (code, onProgress) => {
+        await this._firstRunLanguages().setLanguage(code, {
+          sitesFollow: true,
+          onProgress,
+        });
+      },
     };
   },
 

@@ -35,7 +35,10 @@ import {
 } from "moz-src:///browser/components/sval/SvalSiteProtections.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/site.ftl");
 
@@ -1486,6 +1489,10 @@ export class ProtectionButton {
       owners = null;
     });
     this.update();
+    onLanguageChange(win, () => {
+      panel.setAttribute("aria-label", text("site-protection-panel-label"));
+      this.update();
+    });
     return true;
   }
 

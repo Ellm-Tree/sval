@@ -55,7 +55,7 @@
     workspaceTitle: "moz-src:///browser/components/sval/SvalPeek.sys.mjs",
   });
 
-  const ISOLATED_TEXT = text("settings-links-rule-isolated");
+  const isolatedText = () => text("settings-links-rule-isolated");
 
   /** @returns {object} The shared parts every section draws with. */
   const ui = () => window.SvalSettingsUI;
@@ -551,7 +551,7 @@
           where.append(
             htmlElement(document, "span", {
               className: "sval-links-isolated",
-              title: ISOLATED_TEXT,
+              title: isolatedText(),
             })
           );
         }

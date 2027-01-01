@@ -808,7 +808,11 @@ export class SvalAgentSession {
         answer: (async () =>
           this.#deps.askToPair(
             label,
-            [uiText("agents-pair-fact-task", { task }), ...launchLines(facts)],
+            // Formatted each time the request is drawn.
+            () => [
+              uiText("agents-pair-fact-task", { task }),
+              ...launchLines(facts),
+            ],
             isolated,
             Boolean(launch?.id && this.#deps.store.pairedBefore(launch.id))
           ))(),

@@ -79,60 +79,92 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/sval/SvalHistorySidebar.sys.mjs",
 });
 
-const { textFrom } = ChromeUtils.importESModule(
+const { textFrom, onLanguageChange } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalText.sys.mjs"
 );
 const text = textFrom("sval/window.ftl");
+
+/**
+ * @param {string} value
+ * @param {string} id The message that names the choice.
+ * @returns {{value: string, label: string}} A choice whose label is read
+ *   in the language Sval is in each time it is asked for.
+ */
+const choiceOf = (value, id) =>
+  Object.freeze({
+    value,
+    get label() {
+      return text(id);
+    },
+  });
+
+/**
+ * @param {Record<string, string>} ids Messages by key.
+ * @returns {Record<string, string>} Each key's text, read in the language
+ *   Sval is in each time it is asked for.
+ */
+const worded = ids =>
+  Object.freeze(
+    Object.defineProperties(
+      {},
+      Object.fromEntries(
+        Object.entries(ids).map(([key, id]) => [
+          key,
+          { enumerable: true, get: () => text(id) },
+        ])
+      )
+    )
+  );
 
 /** The browser window the panel is in. */
 const win = window.browsingContext.topChromeWindow;
 
 /** The lists, as the filter at the top names them. */
 export const LISTS = Object.freeze([
-  { value: "history", label: text("history-list-all") },
-  { value: "closed", label: text("history-list-closed") },
-  { value: "archived", label: text("history-list-archived") },
-  { value: "typed", label: text("history-list-drafts") },
+  choiceOf("history", "history-list-all"),
+  choiceOf("closed", "history-list-closed"),
+  choiceOf("archived", "history-list-archived"),
+  choiceOf("typed", "history-list-drafts"),
 ]);
 
 /**
  * What a page's row says of a tab of its page closed or archived: a closed
  * tab that held typed text is a draft.
  */
-export const MARKS = Object.freeze({
-  draft: text("history-mark-draft"),
-  closed: text("history-mark-closed"),
-  archived: text("history-mark-archived"),
+export const MARKS = worded({
+  draft: "history-mark-draft",
+  closed: "history-mark-closed",
+  archived: "history-mark-archived",
 });
 
 /** The scopes, as the Downloads panel names its own. */
 export const SCOPES = Object.freeze([
-  { value: "here", label: text("history-scope-this-workspace") },
-  { value: "all", label: text("history-scope-all-workspaces") },
+  choiceOf("here", "history-scope-this-workspace"),
+  choiceOf("all", "history-scope-all-workspaces"),
 ]);
 
 /** History's groupings, in Group By's order. */
 export const GROUPINGS = Object.freeze([
-  { value: "date", label: text("history-group-date") },
-  { value: "site", label: text("history-group-site") },
-  { value: "dateSite", label: text("history-group-date-site") },
-  { value: "none", label: text("history-group-none") },
+  choiceOf("date", "history-group-date"),
+  choiceOf("site", "history-group-site"),
+  choiceOf("dateSite", "history-group-date-site"),
+  choiceOf("none", "history-group-none"),
 ]);
 
 /** History's orders, below the groupings in Group By. */
 export const SORTS = Object.freeze([
-  { value: "recent", label: text("history-sort-recent") },
-  { value: "visited", label: text("history-sort-visited") },
+  choiceOf("recent", "history-sort-recent"),
+  choiceOf("visited", "history-sort-visited"),
 ]);
 
 /** The empty states, by `data-empty`. */
-export const EMPTY = Object.freeze({
-  here: text("history-empty-this-workspace"),
-  all: text("history-empty-all"),
-  matches: text("history-empty-matches"),
-  archived: text("history-empty-archived"),
-  closed: text("history-empty-closed"),
-  typed: text("history-empty-drafts"),
+export const EMPTY = worded({
+  here: "history-empty-this-workspace",
+  all: "history-empty-all",
+  matches: "history-empty-matches",
+  archived: "history-empty-archived",
+  closed: "history-empty-closed",
+  typed: "history-empty-drafts",
 });
 
 /** What Firefox's session store tells of a change to its closed tabs. */
@@ -729,6 +761,15 @@ export class SvalHistoryPanel extends MozLitElement {
       this.#reload();
     };
     Services.obs.addObserver(shown, lazy.WINDOW_WORKSPACE_TOPIC);
+    // The day headers are Places' words and the times are written in the
+    // app's language, both made as a list is read.
+    onLanguageChange(window, () => {
+      // Nothing is left to draw into once the panel has stopped.
+      if (this.#cleanups.length) {
+        this.#formats = timeFormats();
+        this.#reload();
+      }
+    });
     const focused = () => this.searchField?.focus();
     window.addEventListener("SvalSidebarFocused", focused);
     this.#cleanups.push(() => {
@@ -1894,7 +1935,7 @@ export class SvalHistoryPanel extends MozLitElement {
     lazy.keepKeyDescribed(
       clear,
       "key_sanitize",
-      text("history-clear-recent-tooltip"),
+      () => text("history-clear-recent-tooltip"),
       win.document
     );
     clear.addEventListener("click", () =>

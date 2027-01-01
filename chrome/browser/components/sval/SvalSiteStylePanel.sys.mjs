@@ -28,7 +28,10 @@ import {
   SvalSiteStyles,
   wrapAngle,
 } from "moz-src:///browser/components/sval/SvalSiteStyles.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/site.ftl");
 
@@ -252,6 +255,12 @@ class StylePanel {
     // (`nsMenuPopupFrame::Destroy`).
     this.win.addEventListener("unload", () => this.observe(false), {
       once: true,
+    });
+    onLanguageChange(this.win, () => {
+      panel.setAttribute("aria-label", text("site-style-panel-label"));
+      if (panel.state === "open") {
+        this.redraw();
+      }
     });
   }
 

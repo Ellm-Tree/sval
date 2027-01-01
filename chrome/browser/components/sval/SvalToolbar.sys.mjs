@@ -62,7 +62,10 @@ import { SvalScope } from "moz-src:///browser/components/sval/SvalScope.sys.mjs"
 import { FLIP_ID } from "moz-src:///browser/components/sval/SvalSearchFlip.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { HISTORY_SIDEBAR } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   MODE_NAMES,
   describeKey,
@@ -464,24 +467,103 @@ function fromKeyboard(event) {
 }
 
 /**
+ * The words of each of Sval's controls, by id, each read when it is drawn
+ * so that it is in Sval's language then: `label` a button's name, `tooltip`
+ * its tooltip where that is not the name, `key` the `<key>` the tooltip
+ * names, `group` a group's name, `overflow` the control's words in » where
+ * Fluent names the control, and `badge` the private badge's words.
+ *
+ * @type {{[id: string]: {[part: string]: (() => string)|string}}}
+ */
+const WORDS = {
+  [PANEL_BUTTON_ID]: {
+    label: () => text("toolbar-workspaces"),
+    tooltip: () => text("toolbar-workspaces-tooltip"),
+  },
+  [PRIVATE_BADGE_ID]: { badge: () => text("toolbar-private-badge") },
+  [LIVE_ID]: { group: () => text("toolbar-devices") },
+  [MEDIA_BUTTON_ID]: { label: () => text("toolbar-media") },
+  [JAVASCRIPT_BUTTON_ID]: { label: () => "JavaScript" },
+  [REMOVE_BUTTON_ID]: { label: () => MODE_NAMES.remove },
+  [SNIP_BUTTON_ID]: { label: () => MODE_NAMES.snip },
+  [MARKUP_BUTTON_ID]: { label: () => text("toolbar-markup") },
+  [COLORSHIFT_BUTTON_ID]: { label: () => text("toolbar-colorshift") },
+  [CLEAN_ADDRESS_BUTTON_ID]: { label: () => cleanAddressName() },
+  [SITE_MENU_BUTTON_ID]: { label: () => text("toolbar-site-settings") },
+  [TRANSLATE_BUTTON_ID]: { overflow: () => text("toolbar-translate") },
+  [READER_BUTTON_ID]: {
+    label: () => text("toolbar-reader-view"),
+    overflow: () => text("toolbar-reader-view"),
+  },
+  [FAVORITE_BUTTON_ID]: {
+    label: () => text("toolbar-favorite"),
+    tooltip: () => text("toolbar-favorite-add"),
+  },
+  [SPLIT_BUTTON_ID]: { label: () => text("toolbar-split-view") },
+  [BATTERY_SAVER_BUTTON_ID]: { label: () => text("toolbar-battery-saver") },
+  [HISTORY_BUTTON_ID]: {
+    label: () => text("toolbar-history"),
+    key: "key_gotoHistory",
+  },
+  [DOWNLOADS_BUTTON_ID]: {
+    label: () => text("toolbar-downloads"),
+    key: "key_openDownloads",
+  },
+  [NOTICES_BUTTON_ID]: { label: () => text("toolbar-notices") },
+  [OVERFLOW_BUTTON_ID]: { label: () => text("toolbar-more-tools") },
+};
+
+/**
+ * Puts a control's {@link WORDS} on it. A tooltip that says more than this,
+ * such as the control's state, is its owner's to draw after.
+ *
+ * @param {Element} node One of Sval's controls.
+ */
+function nameControl(node) {
+  const words = WORDS[node.id];
+  if (!words) {
+    return;
+  }
+  if (words.group) {
+    node.setAttribute("aria-label", words.group());
+  }
+  if (words.overflow) {
+    node.setAttribute("sval-name", words.overflow());
+  }
+  if (words.badge) {
+    node.querySelector("label").setAttribute("value", words.badge());
+  }
+  if (!words.label) {
+    return;
+  }
+  const label = words.label();
+  // Fluent takes the label from a control it names (`buildReader`).
+  if (!node.hasAttribute("data-l10n-id")) {
+    node.setAttribute("label", label);
+  }
+  if (words.key) {
+    describeKey(node, words.key, label);
+  } else {
+    node.setAttribute("tooltiptext", words.tooltip?.() ?? label);
+  }
+}
+
+/**
  * One of Sval's toolbar buttons: an icon with its name as its label and
- * tooltip, which `sval-toolbar.css` draws in a 28px circle.
+ * tooltip ({@link WORDS}), which `sval-toolbar.css` draws in a 28px circle.
  *
  * @param {Document} doc
  * @param {object} options
  * @param {string} options.id
- * @param {string} options.label
- * @param {string} [options.tooltip] The tooltip, where it is not the label.
  * @param {(event: Event) => void} [options.command]
  * @param {boolean} [options.hidden]
  * @returns {Element} the `toolbarbutton`.
  */
-function button(doc, { id, label, tooltip = label, command, hidden = false }) {
+function button(doc, { id, command, hidden = false }) {
   const node = doc.createXULElement("toolbarbutton");
   node.id = id;
   node.className = "sval-control";
-  node.setAttribute("label", label);
-  node.setAttribute("tooltiptext", tooltip);
+  nameControl(node);
   node.hidden = hidden;
   if (command) {
     node.addEventListener("command", command);
@@ -531,7 +613,7 @@ function buildLive(doc) {
   item.id = LIVE_ID;
   item.className = "sval-control";
   item.setAttribute("role", "group");
-  item.setAttribute("aria-label", text("toolbar-devices"));
+  nameControl(item);
   item.setAttribute("align", "center");
   item.hidden = true;
   const cells = doc.createXULElement("hbox");
@@ -581,7 +663,7 @@ function buildTranslate(doc) {
   const node = box(doc, TRANSLATE_BUTTON_ID);
   doc.l10n.setAttributes(node, "urlbar-translations-button2");
   // Its words in », where Fluent's message gives it none (`sval-toolbar.css`).
-  node.setAttribute("sval-name", text("toolbar-translate"));
+  nameControl(node);
   node.hidden = true;
   const icon = doc.createXULElement("image");
   icon.id = "translations-button-icon";
@@ -615,14 +697,9 @@ function buildTranslate(doc) {
  * @returns {Element}
  */
 function buildReader(doc) {
-  const node = button(doc, {
-    id: READER_BUTTON_ID,
-    label: text("toolbar-reader-view"),
-    hidden: true,
-  });
   // `AboutReaderParent.updateReaderButton` names it by Fluent, which takes
-  // its label away, so » shows this (`sval-toolbar.css`).
-  node.setAttribute("sval-name", text("toolbar-reader-view"));
+  // its label away, so » shows its `sval-name` (`sval-toolbar.css`).
+  const node = button(doc, { id: READER_BUTTON_ID, hidden: true });
   // The user may remap the key in settings while the window is open.
   for (const type of ["mouseover", "focus"]) {
     node.addEventListener(type, () =>
@@ -651,13 +728,13 @@ function buildReader(doc) {
 function buildHistory(doc) {
   const node = button(doc, {
     id: HISTORY_BUTTON_ID,
-    label: text("toolbar-history"),
     command: () =>
       doc.defaultView.SvalSidebar.toggle(HISTORY_SIDEBAR).catch(err =>
         SvalLog.error(`could not show history: ${SvalLog.errorName(err)}`)
       ),
   });
-  keepKeyDescribed(node, "key_gotoHistory", text("toolbar-history"));
+  const { key, label } = WORDS[HISTORY_BUTTON_ID];
+  keepKeyDescribed(node, key, label);
   return node;
 }
 
@@ -671,14 +748,14 @@ function buildHistory(doc) {
 function buildDownloads(doc) {
   const node = button(doc, {
     id: DOWNLOADS_BUTTON_ID,
-    label: text("toolbar-downloads"),
     command: event =>
       lazy.SvalDownloadsPanel.open(doc.defaultView, {
         manual: true,
         key: fromKeyboard(event),
       }),
   });
-  keepKeyDescribed(node, "key_openDownloads", text("toolbar-downloads"));
+  const { key, label } = WORDS[DOWNLOADS_BUTTON_ID];
+  keepKeyDescribed(node, key, label);
   return node;
 }
 
@@ -695,9 +772,8 @@ function buildPrivateBadge(doc) {
   item.setAttribute("align", "center");
   const icon = doc.createXULElement("image");
   icon.className = "sval-private-badge-icon";
-  const label = doc.createXULElement("label");
-  label.setAttribute("value", text("toolbar-private-badge"));
-  item.append(icon, label);
+  item.append(icon, doc.createXULElement("label"));
+  nameControl(item);
   return item;
 }
 
@@ -711,8 +787,6 @@ const BUILDERS = {
   [PANEL_BUTTON_ID]: doc =>
     button(doc, {
       id: PANEL_BUTTON_ID,
-      label: text("toolbar-workspaces"),
-      tooltip: text("toolbar-workspaces-tooltip"),
       command: () => doc.defaultView.SvalPanel?.toggleVisible(),
     }),
   [PRIVATE_BADGE_ID]: buildPrivateBadge,
@@ -727,19 +801,16 @@ const BUILDERS = {
   [MEDIA_BUTTON_ID]: doc =>
     button(doc, {
       id: MEDIA_BUTTON_ID,
-      label: text("toolbar-media"),
       command: () => SvalSiteControls.toggleMedia(doc.defaultView),
     }),
   [JAVASCRIPT_BUTTON_ID]: doc =>
     button(doc, {
       id: JAVASCRIPT_BUTTON_ID,
-      label: "JavaScript",
       command: () => toggleJavascript(doc.defaultView),
     }),
   [REMOVE_BUTTON_ID]: doc =>
     button(doc, {
       id: REMOVE_BUTTON_ID,
-      label: MODE_NAMES.remove,
       command: event =>
         SvalSiteControls.toggleMode(
           doc.defaultView,
@@ -750,7 +821,6 @@ const BUILDERS = {
   [SNIP_BUTTON_ID]: doc =>
     button(doc, {
       id: SNIP_BUTTON_ID,
-      label: MODE_NAMES.snip,
       command: event =>
         SvalSiteControls.toggleMode(
           doc.defaultView,
@@ -761,26 +831,22 @@ const BUILDERS = {
   [MARKUP_BUTTON_ID]: doc =>
     button(doc, {
       id: MARKUP_BUTTON_ID,
-      label: text("toolbar-markup"),
       command: () => lazy.SvalMarkupUI.toggle(doc.defaultView),
     }),
   [COLORSHIFT_BUTTON_ID]: doc =>
     button(doc, {
       id: COLORSHIFT_BUTTON_ID,
-      label: text("toolbar-colorshift"),
       command: event =>
         SvalSiteControls.openColorshift(doc.defaultView, fromKeyboard(event)),
     }),
   [CLEAN_ADDRESS_BUTTON_ID]: doc =>
     button(doc, {
       id: CLEAN_ADDRESS_BUTTON_ID,
-      label: cleanAddressName(),
       command: () => lazy.copyCleanAddress(doc.defaultView),
     }),
   [SITE_MENU_BUTTON_ID]: doc =>
     button(doc, {
       id: SITE_MENU_BUTTON_ID,
-      label: text("toolbar-site-settings"),
       command: event =>
         SvalSiteControls.openMenu(doc.defaultView, {
           focus: fromKeyboard(event),
@@ -791,8 +857,6 @@ const BUILDERS = {
   [FAVORITE_BUTTON_ID]: doc =>
     button(doc, {
       id: FAVORITE_BUTTON_ID,
-      label: text("toolbar-favorite"),
-      tooltip: text("toolbar-favorite-add"),
       command: () =>
         SvalFavorites.toggle(doc.defaultView).catch(err =>
           SvalLog.error(
@@ -806,14 +870,12 @@ const BUILDERS = {
   [SPLIT_BUTTON_ID]: doc =>
     button(doc, {
       id: SPLIT_BUTTON_ID,
-      label: text("toolbar-split-view"),
       hidden: true,
     }),
   // Shown while `SvalBatterySaver` finds Battery Saver on.
   [BATTERY_SAVER_BUTTON_ID]: doc =>
     button(doc, {
       id: BATTERY_SAVER_BUTTON_ID,
-      label: text("toolbar-battery-saver"),
       hidden: !SvalBatterySaver.active,
       command: event =>
         SvalBatterySaver.open(doc.defaultView, {
@@ -826,7 +888,6 @@ const BUILDERS = {
   [NOTICES_BUTTON_ID]: doc =>
     button(doc, {
       id: NOTICES_BUTTON_ID,
-      label: text("toolbar-notices"),
       hidden: true,
       command: event =>
         SvalNoticesButton.open(doc.defaultView, {
@@ -1244,9 +1305,10 @@ class Toolbar {
     const toolbar = doc.createXULElement("vbox");
     toolbar.id = TOOLBAR_ID;
     toolbar.setAttribute("role", "group");
-    toolbar.setAttribute("aria-label", text("toolbar-label"));
     /** @type {{[set: string]: Element}} */
     this.sets = {};
+    /** @type {Element[]} Sval's own controls, wherever the fit puts them. */
+    this.own = [];
     /** @type {{[set: string]: Element}} The break after each top set. */
     this.breaks = {};
     for (const set of TOP_SETS) {
@@ -1267,7 +1329,11 @@ class Toolbar {
     for (const [set, ids] of Object.entries(SET_CONTROLS)) {
       const target = this.targetOf(set);
       for (const id of ids) {
-        const node = parts.querySelector(`#${id}`) ?? BUILDERS[id]?.(doc);
+        let node = parts.querySelector(`#${id}`);
+        if (!node && BUILDERS[id]) {
+          node = BUILDERS[id](doc);
+          this.own.push(node);
+        }
         if (node) {
           target.append(node);
         }
@@ -1297,6 +1363,50 @@ class Toolbar {
     this.pill = doc.createXULElement("hbox");
     this.pill.id = PILL_ID;
     this.pill.setAttribute("align", "center");
+    this.name();
+    // The window's first redraw, so that each control's owner, which starts
+    // after the toolbar is built, draws its control's state over the words
+    // this puts back.
+    onLanguageChange(this.win, () => {
+      this.name();
+      if (this.started) {
+        describeJavascript(this.win);
+      }
+      // The panel's labelled buttons are as wide as their words.
+      this.labelWidths.clear();
+      this.labelledWidth = undefined;
+      this.fit();
+    });
+  }
+
+  /**
+   * Names the toolbar, its sets, its own controls and the hidden panel's
+   * corner in Sval's language, which can change while the window is open.
+   */
+  name() {
+    this.toolbar.setAttribute("aria-label", text("toolbar-label"));
+    this.navBar?.setAttribute("aria-label", text("toolbar-pinned-extensions"));
+    for (const [set, el] of Object.entries(this.sets)) {
+      el.setAttribute("aria-label", text(SET_LABELS[set]));
+    }
+    for (const node of this.own) {
+      nameControl(node);
+    }
+    this.nameCorners();
+    if (this.cornerToggle) {
+      this.nameCorner(
+        null,
+        this.cornerToggle.querySelector(".sval-corner-name").textContent
+      );
+      this.drawHidden();
+    }
+  }
+
+  /** Names the groups that hold the window's buttons by the hidden panel. */
+  nameCorners() {
+    for (const corner of this.corners ?? []) {
+      corner.setAttribute("aria-label", text("toolbar-set-window"));
+    }
   }
 
   /**
@@ -1313,7 +1423,6 @@ class Toolbar {
     // arrow keys: the ARIA toolbar pattern (`drawTabStops`). The address
     // set holds the field, which keeps its own keys.
     el.setAttribute("role", set === SETS.ADDRESS ? "group" : "toolbar");
-    el.setAttribute("aria-label", text(SET_LABELS[set]));
     el.setAttribute("align", "center");
     const target = this.doc.createXULElement("hbox");
     target.className = "sval-set-target";
@@ -1339,10 +1448,10 @@ class Toolbar {
     const doc = this.doc;
     const overflow = button(doc, {
       id: OVERFLOW_BUTTON_ID,
-      label: text("toolbar-more-tools"),
       command: event => this.openOverflow(event),
     });
     this.targetOf(SETS.OVERFLOW).append(overflow);
+    this.own.push(overflow);
     this.overflowButton = overflow;
     // Firefox's list belongs to `#nav-bar` (`overflowfortoolbar`), so the
     // toolbar's controls go to one of their own in the same panel.
@@ -2822,8 +2931,9 @@ class Toolbar {
     const corner = doc.createXULElement("hbox");
     corner.id = CORNER_ID;
     corner.setAttribute("role", "group");
-    corner.setAttribute("aria-label", text("toolbar-set-window"));
     corner.setAttribute("align", "center");
+    /** @type {Element[]} The groups that hold the window's buttons. */
+    this.corners = [corner];
     const pill = doc.createXULElement("hbox");
     pill.className = "sval-corner-pill";
     pill.setAttribute("align", "center");
@@ -2842,11 +2952,12 @@ class Toolbar {
         own.id = WINDOW_CORNER_ID;
         own.className = "sval-corner-pill";
         own.setAttribute("role", "group");
-        own.setAttribute("aria-label", text("toolbar-set-window"));
+        this.corners.push(own);
         own.append(buttons.cloneNode(true));
         browser.append(own);
       }
     }
+    this.nameCorners();
     // The panel's toggle while the panel is hidden, pressed as that toggle
     // is, wearing the window's Workspace as the panel's switcher does
     // (`nameCorner`).

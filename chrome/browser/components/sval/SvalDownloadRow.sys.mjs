@@ -471,8 +471,6 @@ export class DownloadRow {
       type: "button",
       className: "sval-downloads-remove",
       tabIndex: -1,
-      title: text("downloads-remove-from-list"),
-      attrs: { "aria-label": text("downloads-remove-from-list") },
     });
     this.el = htmlElement(
       doc,
@@ -537,6 +535,11 @@ export class DownloadRow {
       this.action.setAttribute("aria-label", label);
     }
     this.remove.hidden = !REMOVABLE.has(state);
+    const remove = text("downloads-remove-from-list");
+    if (this.remove.title !== remove) {
+      this.remove.title = remove;
+      this.remove.setAttribute("aria-label", remove);
+    }
   }
 
   /**

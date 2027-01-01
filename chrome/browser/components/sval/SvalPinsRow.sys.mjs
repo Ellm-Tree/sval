@@ -430,11 +430,10 @@ export class SvalPinsRow {
     }
     block.classList.add("sval-pins");
     block.setAttribute("role", "toolbar");
-    block.setAttribute("aria-label", text("panel-pins-label"));
     this.#linesEl = htmlElement(doc, "div", { className: "sval-pins-lines" });
     this.#dropZone = htmlElement(doc, "div", { className: "sval-pins-drop" });
-    this.#dropZone.textContent = text("panel-pins-drop");
     this.#dropZone.setAttribute("aria-hidden", "true");
+    this.label();
     this.#dropLine = htmlElement(doc, "div", {
       className: "sval-pins-drop-line",
     });
@@ -718,6 +717,16 @@ export class SvalPinsRow {
   }
 
   // ------------------------------------------------------------------ draw
+
+  /**
+   * Writes the row's own text, which {@link render} leaves as built: its
+   * name and what its drop zone says. The panel calls it again when Sval's
+   * language changes.
+   */
+  label() {
+    this.#block.setAttribute("aria-label", text("panel-pins-label"));
+    this.#dropZone.textContent = text("panel-pins-drop");
+  }
 
   render() {
     const win = this.#window;
@@ -1844,7 +1853,9 @@ export class SvalPinsRow {
     }
     this.#rowMenu = SvalMenu.create(this.#window.document, {
       name: ROW_MENU_ID,
-      items: [{ id: "newPinFolder", label: text("panel-pins-new-folder") }],
+      build: () => [
+        { id: "newPinFolder", label: text("panel-pins-new-folder") },
+      ],
       onCommand: () =>
         lazy.SvalFavoritesMenu._newFolder(this.#window, {
           guid: lazy.PINS_ROOT,

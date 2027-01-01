@@ -12,6 +12,7 @@
 
 import { STATE_TOPIC } from "moz-src:///browser/components/sval/SvalAgentConst.sys.mjs";
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
+import { onLanguageChange } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   clearInterval,
   clearTimeout,
@@ -314,6 +315,10 @@ const requests = [];
 /** Told whenever a request comes or goes. */
 const watchers = new Set();
 
+// A request's text is formatted as its line is drawn, so the lines are
+// drawn again.
+onLanguageChange(requests, () => changed());
+
 function changed() {
   for (const fn of [...watchers]) {
     try {
@@ -349,7 +354,10 @@ export function watchRequests(fn) {
  * answer.
  *
  * @param {"pair"|"ask"} kind
- * @param {object} args What the line shows.
+ * @param {object|(() => object)} args What the line shows. A request waits
+ *   for its answer, which a change of Sval's language may come before, so
+ *   a function is called each time the line is drawn and formats its text
+ *   then.
  * @param {Window|null} tiedTo A window whose closing withdraws the request.
  * @param {() => string|null} [decided] As `ask`'s.
  * @returns {Promise<object|null>} What the user answered, or null once
@@ -366,7 +374,9 @@ function raise(kind, args, tiedTo, decided = () => null) {
     };
     const request = {
       kind,
-      args,
+      get args() {
+        return typeof args === "function" ? args() : args;
+      },
       picks: {},
       answer(result) {
         const at = requests.indexOf(request);
@@ -415,8 +425,9 @@ function topWindow() {
  * Asks the user whether to pair an agent, and waits for the answer.
  *
  * @param {string} label The agent's name, as its workspace will be named.
- * @param {string[]} [facts] Lines of what Sval knows of the agent beside the
- *   name it gave (`launchLines`).
+ * @param {string[]|(() => string[])} [facts] Lines of what Sval knows of
+ *   the agent beside the name it gave (`launchLines`), or what formats
+ *   them, called each time the request is drawn.
  * @param {boolean} [isolated] Whether the agent asked for an isolated
  *   workspace, which the line offers and the user may change.
  * @param {boolean} [again] Whether the app has a pairing on record, whose
@@ -435,7 +446,16 @@ export async function askToPair(
   if (!topWindow()) {
     return { action: "no_window" };
   }
-  return raise("pair", { label, facts, isolated, again }, null);
+  return raise(
+    "pair",
+    () => ({
+      label,
+      facts: typeof facts === "function" ? facts() : facts,
+      isolated,
+      again,
+    }),
+    null
+  );
 }
 
 /**
@@ -446,25 +466,28 @@ export async function askToPair(
  *
  * @param {Window|null} win The agent's window. Its closing withdraws the
  *   question, since what it asks about goes with it.
- * @param {object} options
- * @param {string} [options.kind] What the question asks about, set on its
+ * @param {object|(() => object)} asked The question, or what formats
+ *   it: a function is called each time the question is drawn, so that its
+ *   text is in the language Sval is in then. Each call gives the same
+ *   choices by id, the same `defaultChoice` and the same `decided`.
+ * @param {string} [asked.kind] What the question asks about, set on its
  *   line as `data-kind`.
- * @param {string} options.question
- * @param {string} [options.detail] A line below the question.
- * @param {Array<string|{text: string, data: object}>} [options.items] A
+ * @param {string} asked.question
+ * @param {string} [asked.detail] A line below the question.
+ * @param {Array<string|{text: string, data: object}>} [asked.items] A
  *   list below the detail. An item's `data` is set on its row as `data-`
  *   attributes.
- * @param {Array<{id: string, label: string}>} options.choices One button
+ * @param {Array<{id: string, label: string}>} asked.choices One button
  *   each: the default first, then the others in this order.
- * @param {string} options.defaultChoice The answer that grants nothing.
- * @param {{label: string, value: string, choices: Array<{id: string, label: string}>}} [options.options]
+ * @param {string} asked.defaultChoice The answer that grants nothing.
+ * @param {{label: string, value: string, choices: Array<{id: string, label: string}>}} [asked.options]
  *   One radio each above the buttons, `value` checked to begin with. They
  *   grant nothing themselves: the caller reads the one checked with the
  *   choice.
- * @param {{value: string, choices: Array<{id: string, label: string, sub: string}>}} [options.scope]
+ * @param {{value: string, choices: Array<{id: string, label: string, sub: string}>}} [asked.scope]
  *   The "Remember for" menu above the buttons (host-scoped rules spec §4),
  *   `value` picked to begin with. Like `options`, it grants nothing itself.
- * @param {() => string|null} [options.decided] The choice the agent's policy
+ * @param {() => string|null} [asked.decided] The choice the agent's policy
  *   makes by itself, or null while it leaves the question to the user. An
  *   answer the user saves, in another request or in Settings, answers every
  *   request it decides.
@@ -474,20 +497,15 @@ export async function askToPair(
  *   `scope`, that id as `choice`, the radio checked as `option` and the
  *   menu's pick as `scope`.
  */
-export async function ask(
-  win,
-  {
-    kind,
-    question,
-    detail,
-    items,
+export async function ask(win, asked) {
+  const read = typeof asked === "function" ? asked : () => asked;
+  const {
     choices,
     defaultChoice,
     options,
     scope,
     decided = () => null,
-  }
-) {
+  } = read();
   const picked = (given, from) =>
     from?.choices.some(o => o.id === given) ? given : (from?.value ?? null);
   const answer = (choice, result = null) =>
@@ -507,7 +525,19 @@ export async function ask(
   }
   const result = await raise(
     "ask",
-    { kind, question, detail, items, choices, defaultChoice, options, scope },
+    () => {
+      const now = read();
+      return {
+        kind: now.kind,
+        question: now.question,
+        detail: now.detail,
+        items: now.items,
+        choices: now.choices,
+        defaultChoice: now.defaultChoice,
+        options: now.options,
+        scope: now.scope,
+      };
+    },
     win,
     decided
   );

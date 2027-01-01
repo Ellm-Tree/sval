@@ -71,7 +71,10 @@ import {
   HISTORY_SIDEBAR,
   SIDEBAR_CHANGED,
 } from "moz-src:///browser/components/sval/SvalSidebar.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
 
@@ -319,14 +322,14 @@ function fileMenu(win) {
         },
       }),
       withId(NEW_PEEK_MENU_ITEM_ID, {
-        label: text("menubar-new-peek-window"),
+        label: () => text("menubar-new-peek-window"),
         key: { id: NEW_PEEK_KEY },
         needs: "browser",
         run: () => lazy.SvalPeek.openEmpty(win),
       }),
       line("menu_newSeparator"),
       withId(LAUNCHER_MENU_ITEM_ID, {
-        label: text("menubar-launcher"),
+        label: () => text("menubar-launcher"),
         key: { id: LAUNCHER_KEY },
         attributes: { command: "Browser:OpenLocation" },
       }),
@@ -358,7 +361,7 @@ function fileMenu(win) {
         { attributes: { command: "cmd_file_importFromAnotherBrowser" } }
       ),
       withId(RESTORE_BACKUP_MENU_ITEM_ID, {
-        label: text("menubar-restore-backup"),
+        label: () => text("menubar-restore-backup"),
         needs: "browser",
         run: () => lazy.SvalBackups.open(win),
       }),
@@ -542,7 +545,7 @@ function viewMenu(win) {
             }),
           ]),
       withId(ZERO_G_MENU_ITEM_ID, {
-        label: text("menubar-enter-zero-g"),
+        label: () => text("menubar-enter-zero-g"),
         key: { id: ZERO_G_KEY },
         run: () => lazy.setZeroG(!lazy.zeroG()),
       }),
@@ -565,7 +568,7 @@ function viewMenu(win) {
       }),
       line("menu_cardSeparator"),
       withId(CARD_MENU_ITEM_ID, {
-        label: text("menubar-card"),
+        label: () => text("menubar-card"),
         needs: "browser",
         run: () => lazy.openCardDialog(win),
       }),
@@ -650,14 +653,14 @@ function workspacesMenu(win) {
     return [
       {
         id: "newWorkspace",
-        label: text("menubar-new-workspace"),
+        label: () => text("menubar-new-workspace"),
         key: { id: NEW_WORKSPACE_KEY },
         disabled: !win.SvalPanel || !lazy.userPanel(win),
         attributes: { id: NEW_WORKSPACE_MENU_ITEM_ID },
       },
       {
         id: "panelToggle",
-        label: text(shown ? "menubar-hide-panel" : "menubar-show-panel"),
+        label: () => text(shown ? "menubar-hide-panel" : "menubar-show-panel"),
         key: { id: PANEL_TOGGLE_KEY },
         disabled: !usable,
         attributes: {
@@ -668,13 +671,13 @@ function workspacesMenu(win) {
       "separator",
       {
         id: "previousWorkspace",
-        label: text("menubar-previous-workspace"),
+        label: () => text("menubar-previous-workspace"),
         key: { id: previous.id },
         disabled: !canStep,
       },
       {
         id: "nextWorkspace",
-        label: text("menubar-next-workspace"),
+        label: () => text("menubar-next-workspace"),
         key: { id: next.id },
         disabled: !canStep,
       },
@@ -682,14 +685,14 @@ function workspacesMenu(win) {
   };
   return {
     menu: WORKSPACES_MENU_ID,
-    label: text("menubar-workspaces"),
-    accesskey: text("menubar-workspaces-accesskey"),
+    label: () => text("menubar-workspaces"),
+    accesskey: () => text("menubar-workspaces-accesskey"),
     items: fixed,
     showing(popup) {
       if (win.SvalPanel) {
-        win.SvalPanel.switcher.fillMenuBar(popup, fixed());
+        win.SvalPanel.switcher.fillMenuBar(popup, fixed().map(forSvalMenu));
       } else {
-        SvalMenu.fill(popup, fixed(), { look: null });
+        SvalMenu.fill(popup, fixed().map(forSvalMenu), { look: null });
       }
     },
     command(event) {
@@ -719,13 +722,13 @@ function workspacesMenu(win) {
 function favoritesMenu(win) {
   return {
     menu: FAVORITES_MENU_ID,
-    label: text("menubar-favorites"),
-    accesskey: text("menubar-favorites-accesskey"),
+    label: () => text("menubar-favorites"),
+    accesskey: () => text("menubar-favorites-accesskey"),
     // Kept ahead of the favorites `SvalFavoritesView` draws (`data-fixed`).
     items: () => [
       {
         id: "favoritePage",
-        label: text("menubar-add-to-favorites"),
+        label: () => text("menubar-add-to-favorites"),
         attributes: { id: FAVORITE_PAGE_MENU_ITEM_ID, "data-fixed": "" },
       },
       { type: "separator", attributes: { "data-fixed": "" } },
@@ -833,7 +836,7 @@ function historyMenu(win) {
       popupAttributes: { id: "historyUndoPopup" },
     }),
     withId(ARCHIVE_MENU_ITEM_ID, {
-      label: text("menubar-archive"),
+      label: () => text("menubar-archive"),
       // A private window has no Archive (`SvalHistorySidebar.showArchived`).
       hidden: lazy.PrivateBrowsingUtils.isWindowPrivate(win),
       needs: "browser",
@@ -921,20 +924,20 @@ function tabMenu(win) {
     "separator",
     ...MODE_MENU_ITEMS.map(({ mode, id }) => ({
       id: `mode:${mode}`,
-      label: MODE_MENU_LABELS[mode],
+      label: () => MODE_MENU_LABELS[mode],
       key: { id: MODE_KEYS[mode] },
       data: mode,
       attributes: { id },
     })),
     {
       id: "styleSiteEditor",
-      label: lazy.SvalSiteStylePanel.STYLE_MENU_LABEL,
+      label: () => lazy.SvalSiteStylePanel.STYLE_MENU_LABEL,
       key: { id: STYLE_KEY },
       attributes: { id: STYLE_MENU_ITEM_ID },
     },
     {
       id: "markup",
-      label: text("menubar-create-markup"),
+      label: () => text("menubar-create-markup"),
       key: { id: MARKUP_KEY },
       attributes: { id: MARKUP_MENU_ITEM_ID },
     },
@@ -942,7 +945,7 @@ function tabMenu(win) {
       id: "screenshot",
       // Worded by Sval: a window other than a browser window has none of
       // the page menu's strings.
-      label: text("menubar-take-screenshot"),
+      label: () => text("menubar-take-screenshot"),
       key: { id: "key_screenshot" },
       attributes: {
         id: SCREENSHOT_MENU_ITEM_ID,
@@ -953,7 +956,7 @@ function tabMenu(win) {
   const reopen = [
     {
       id: "reopenTab",
-      label: text("menubar-reopen-last-closed-tab"),
+      label: () => text("menubar-reopen-last-closed-tab"),
       key: { id: REOPEN_TAB_KEY },
       // No `command` attribute: macOS's menu bar takes an item's enabled
       // state from its command element (`nsMenuItemX::SetEnabled`), which
@@ -965,12 +968,12 @@ function tabMenu(win) {
   const copies = [
     {
       id: "copyAddress",
-      label: text("menubar-copy-address"),
+      label: () => text("menubar-copy-address"),
       attributes: { id: COPY_ADDRESS_MENU_ITEM_ID },
     },
     {
       id: "copyCleanAddress",
-      label: text("menubar-copy-clean-address"),
+      label: () => text("menubar-copy-clean-address"),
       key: { id: COPY_CLEAN_ADDRESS_KEY },
       attributes: { id: COPY_CLEAN_ADDRESS_MENU_ITEM_ID },
     },
@@ -978,8 +981,8 @@ function tabMenu(win) {
   let rows = false;
   return {
     menu: TAB_MENU_ID,
-    label: text("menubar-tab"),
-    accesskey: text("menubar-tab-accesskey"),
+    label: () => text("menubar-tab"),
+    accesskey: () => text("menubar-tab-accesskey"),
     items: () => [...reopen, ...copies, ...tools],
     showing(popup) {
       const panel = win.SvalPanel;
@@ -991,7 +994,12 @@ function tabMenu(win) {
           rows = true;
           SvalMenu.fill(
             popup,
-            [...reopen, ...copies, ...lazy.tabMenuItems(), ...tools],
+            [
+              ...reopen.map(forSvalMenu),
+              ...copies.map(forSvalMenu),
+              ...lazy.tabMenuItems(),
+              ...tools.map(forSvalMenu),
+            ],
             { look: null }
           );
         }
@@ -1043,6 +1051,14 @@ function tabMenu(win) {
       screenshot.toggleAttribute("disabled", !panel);
       tidySeparators(popup);
     },
+    // The row menu's entries are worded as they are put in, so they go in
+    // again, fitted to the selected tab as the menu's opening fits them.
+    languageChanged(popup) {
+      if (rows) {
+        rows = false;
+        this.showing(popup);
+      }
+    },
     command(event) {
       const id = event.target.getAttribute(MENU_ID_ATTR) ?? "";
       if (id === "copyAddress") {
@@ -1088,15 +1104,12 @@ function toolsMenu(win) {
         attributes: { command: "Tools:Downloads", key: "key_openDownloads" },
       }),
       withId("menu_openAddons", {
-        label: text("menubar-extensions"),
-        attributes: {
-          command: "Tools:Addons",
-          key: "key_openAddons",
-          accesskey: text("menubar-extensions-accesskey"),
-        },
+        label: () => text("menubar-extensions"),
+        accesskey: () => text("menubar-extensions-accesskey"),
+        attributes: { command: "Tools:Addons", key: "key_openAddons" },
       }),
       withId(BATTERY_SAVER_MENU_ITEM_ID, {
-        label: text("menubar-battery-saver"),
+        label: () => text("menubar-battery-saver"),
         type: "checkbox",
         // The item's state is Battery Saver's: the menu's own toggle of
         // `checked` is put back from it as the menu opens.
@@ -1208,21 +1221,21 @@ function helpMenu(win) {
     l10n: "menu-help",
     items: [
       withId("menu_openHelp", {
-        label: text("menubar-documentation"),
-        attributes: { accesskey: text("menubar-documentation-accesskey") },
+        label: () => text("menubar-documentation"),
+        accesskey: () => text("menubar-documentation-accesskey"),
         run: () => win.openHelpLink("firefox-help"),
       }),
       withId(FEEDBACK_MENU_ITEM_ID, {
-        label: text("menubar-send-feedback"),
+        label: () => text("menubar-send-feedback"),
         run: () => lazy.SvalFeedbackForm.open(win),
       }),
       withId("sval-help-reddit", {
-        label: text("menubar-reddit"),
+        label: () => text("menubar-reddit"),
         run: () =>
           win.openTrustedLinkIn("https://www.reddit.com/r/Sval/", "tab"),
       }),
       withId("sval-help-bluesky", {
-        label: text("menubar-bluesky"),
+        label: () => text("menubar-bluesky"),
         run: () =>
           win.openTrustedLinkIn(
             "https://bsky.app/profile/sval-browser.bsky.social",
@@ -1233,7 +1246,7 @@ function helpMenu(win) {
       // next, and disabled while a private window is open
       // (`SvalProfiler.canRecord`).
       withId(RECORD_MENU_ITEM_ID, {
-        label: lazy.SvalProfiler.label,
+        label: () => lazy.SvalProfiler.label,
         run: () => lazy.SvalProfiler.toggle(),
       }),
       // Troubleshoot Mode lasts until Sval restarts, so its item names the
@@ -1315,7 +1328,9 @@ function allItems(items) {
 
 /**
  * Takes the fields `SvalMenu` does not read out of an item, its submenus'
- * included, and gives its Fluent arguments to its `l10n`.
+ * included, gives its Fluent arguments to its `l10n`, and reads the text
+ * Sval words it with: a `label` or an `accesskey` that is a function, which
+ * `relabel` calls again when the language changes.
  *
  * @param {object|string|null} item
  * @returns {object|string|null}
@@ -1328,6 +1343,13 @@ function forSvalMenu(item) {
   delete rest.run;
   delete rest.needs;
   delete rest.l10nArgs;
+  delete rest.accesskey;
+  if (typeof item.label === "function") {
+    rest.label = item.label();
+  }
+  if (item.accesskey) {
+    rest.attributes = { ...rest.attributes, accesskey: item.accesskey() };
+  }
   if (item.l10nArgs) {
     rest.l10n = { ...rest.l10n, args: item.l10nArgs };
   }
@@ -1335,6 +1357,64 @@ function forSvalMenu(item) {
     rest.items = rest.items.map(forSvalMenu);
   }
   return rest;
+}
+
+/**
+ * Words a menu of the bar that Sval words itself.
+ *
+ * @param {Element} menu
+ * @param {object} spec Its menu, as `menusOf` gives it.
+ */
+function labelMenu(menu, spec) {
+  if (!spec.l10n) {
+    menu.setAttribute("label", spec.label());
+    menu.setAttribute("accesskey", spec.accesskey());
+  }
+}
+
+/**
+ * Reads again, in the language Sval runs in, the text Sval words the bar's
+ * menus and items with. Fluent translates the rest again itself.
+ *
+ * Each element keeps its place and takes its new `label`, which macOS's
+ * menu bar follows on a menu and on an item (`nsMenuX` and `nsMenuItemX`,
+ * `ObserveAttributeChanged`). A menu taken out and put back would have
+ * macOS build the bar again. An item's key stays on its `key` attribute.
+ *
+ * An item a menu words for its state as it opens (`showing`) takes the
+ * wording it was built with until its menu next opens.
+ *
+ * @param {Window} win
+ * @param {object[]} specs The bar's menus, as `menusOf` gave them.
+ */
+function relabel(win, specs) {
+  const doc = win.document;
+  for (const spec of specs) {
+    // In a narrow window the menu may be inside the bar's ».
+    const menu = doc.getElementById(spec.menu);
+    const popup = menu?.querySelector(":scope > menupopup");
+    if (!popup) {
+      continue;
+    }
+    labelMenu(menu, spec);
+    const items = typeof spec.items === "function" ? spec.items() : spec.items;
+    for (const item of allItems(items)) {
+      const el =
+        typeof item.label === "function" || item.accesskey
+          ? popup.querySelector(`[${MENU_ID_ATTR}="${CSS.escape(item.id)}"]`)
+          : null;
+      if (!el) {
+        continue;
+      }
+      if (typeof item.label === "function") {
+        el.setAttribute("label", item.label());
+      }
+      if (item.accesskey) {
+        el.setAttribute("accesskey", item.accesskey());
+      }
+    }
+    spec.languageChanged?.(popup);
+  }
 }
 
 /**
@@ -1386,15 +1466,17 @@ export const SvalMenuBar = {
     const runs = new Map();
     const needsBrowser = new Set();
     bindPrivateWindowKey(doc);
-    for (const spec of menusOf(win)) {
+    const specs = menusOf(win);
+    // The window owns the redraw, so the hidden window's bar, which macOS
+    // shows while no other window is open, changes language as well.
+    onLanguageChange(win, () => relabel(win, specs));
+    for (const spec of specs) {
       const menu = doc.createXULElement("menu");
       menu.id = spec.menu;
       if (spec.l10n) {
         doc.l10n.setAttributes(menu, spec.l10n);
-      } else {
-        menu.setAttribute("label", spec.label);
-        menu.setAttribute("accesskey", spec.accesskey);
       }
+      labelMenu(menu, spec);
       const popup = doc.createXULElement("menupopup");
       popup.id = spec.popup ?? `${spec.menu}-popup`;
       // Styled as Sval's menus once `SvalHeader` loads `sval-menu.css` after

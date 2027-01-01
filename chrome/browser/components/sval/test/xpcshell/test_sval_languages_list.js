@@ -32,7 +32,6 @@ add_task(async function english_fetches_nothing() {
   SvalLanguages.start();
   await SvalLanguages.ensureCurrent();
   Assert.deepEqual(requests, [], "Sval in English asks the host for nothing");
-  Assert.ok(!SvalLanguages.restartNeeded);
 });
 
 add_task(async function only_the_update_keys_sign_a_list() {

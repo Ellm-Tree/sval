@@ -711,22 +711,27 @@ export function createAsker({ store, ask, whereToAsk, isClosed, closing }) {
    */
   async function asked(permission, agent, subject, win) {
     const { site } = subject;
-    // A permission for the agent as a whole names no site, and its alert
-    // has no "Remember for" menu.
-    const scope = site === undefined ? undefined : scopeMenuOf(site);
     let settled = null;
-    const answered = await ask(await win, {
-      ...permission.alert(agent, subject, scope),
-      defaultChoice: "deny",
-      scope,
-      decided: () => {
-        const policy = store.policyOf(agent.agentId);
-        const now = permission.settles
-          ? permission.settles(policy, subject)
-          : permission.decide(policy, subject);
-        settled = now === "ask" ? null : now;
-        return settled;
-      },
+    const decided = () => {
+      const policy = store.policyOf(agent.agentId);
+      const now = permission.settles
+        ? permission.settles(policy, subject)
+        : permission.decide(policy, subject);
+      settled = now === "ask" ? null : now;
+      return settled;
+    };
+    // Formatted each time the alert is drawn, in the language Sval is in
+    // then.
+    const answered = await ask(await win, () => {
+      // A permission for the agent as a whole names no site, and its alert
+      // has no "Remember for" menu.
+      const scope = site === undefined ? undefined : scopeMenuOf(site);
+      return {
+        ...permission.alert(agent, subject, scope),
+        defaultChoice: "deny",
+        scope,
+        decided,
+      };
     });
     // The policy holds this answer already, for the site or a wider one.
     if (settled) {

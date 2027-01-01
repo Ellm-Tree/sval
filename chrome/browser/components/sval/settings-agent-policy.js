@@ -96,11 +96,11 @@
   const siteOfRule = name => lazy.scopeOfName(name)?.site ?? name;
 
   /** What each Ask, Allow or Deny answer reads as. */
-  const ANSWER_LABELS = {
+  const answerLabels = () => ({
     ask: text("agents-setting-ask"),
     allow: text("agents-setting-allow"),
     deny: text("agents-setting-deny"),
-  };
+  });
 
   /**
    * The two settings of what an agent may do to a site, Open pages and
@@ -108,7 +108,7 @@
    * decides in a site's rule, the name of its Every site control, and what
    * each Every site answer does.
    */
-  const SITE_SETTINGS = {
+  const siteSettings = () => ({
     open: {
       name: text("agents-open-name"),
       site: text("agents-rule-open-what"),
@@ -129,7 +129,7 @@
         deny: text("agents-changes-every-deny"),
       },
     },
-  };
+  });
 
   /**
    * @param {object} policy
@@ -156,7 +156,7 @@
    * under the setting that says what it does (site-tools spec §4.1, layer
    * B).
    */
-  const AGENT_PAGE_TOOLS = {
+  const agentPageTools = () => ({
     off: {
       label: text("agents-tools-off"),
       note: text("agents-tools-off-note"),
@@ -169,7 +169,7 @@
       label: text("agents-tools-on"),
       note: text("agents-tools-on-note"),
     },
-  };
+  });
 
   /** The name of each of a rule's file settings' controls, with its site. */
   const FILE_LABELS = {
@@ -201,7 +201,7 @@
    * The agent's own answers about Markup Notes on every page (markup spec
    * §6.2), each with its label and what it decides.
    */
-  const AGENT_NOTE_PERMISSIONS = [
+  const agentNotePermissions = () => [
     [
       "removeNotes",
       text("agents-notes-remove-label"),
@@ -210,14 +210,14 @@
   ];
 
   /** What each answer about notes reads as. */
-  const NOTE_ANSWER_LABELS = [
+  const noteAnswerLabels = () => [
     ["ask", text("agents-setting-ask")],
     ["allow", text("agents-setting-allow")],
     ["deny", text("agents-setting-deny")],
   ];
 
   /** What an app scheme's answer reads as in Settings. */
-  const APP_ANSWERS = [
+  const appAnswers = () => [
     ["allow", text("agents-setting-allow")],
     ["", text("agents-setting-ask")],
     ["deny", text("agents-setting-deny")],
@@ -538,14 +538,14 @@
      * @returns {Element}
      */
     _everySiteSetting(id, setting, current, onChange) {
-      const { name, every, everyLabel } = SITE_SETTINGS[setting];
+      const { name, every, everyLabel } = siteSettings()[setting];
       const choices = this._choice(
         {
           className: `sval-agent-every-${setting}`,
           name: `sval-agent-every-${setting}-${id}`,
           attrs: { "aria-label": everyLabel },
         },
-        Object.entries(ANSWER_LABELS).map(([value, label]) =>
+        Object.entries(answerLabels()).map(([value, label]) =>
           htmlElement(
             document,
             "sval-choice-option",
@@ -574,7 +574,7 @@
           name: `sval-agent-page-tools-${id}`,
           attrs: { "aria-label": text("agents-tools-label") },
         },
-        Object.entries(AGENT_PAGE_TOOLS).map(([value, { label }]) =>
+        Object.entries(agentPageTools()).map(([value, { label }]) =>
           htmlElement(
             document,
             "sval-choice-option",
@@ -597,7 +597,7 @@
           document,
           "p",
           { className: "sval-note" },
-          AGENT_PAGE_TOOLS[current].note
+          agentPageTools()[current].note
         )
       );
     },
@@ -611,14 +611,14 @@
      * @returns {Element}
      */
     _agentNotes(id, policy) {
-      const rows = AGENT_NOTE_PERMISSIONS.map(([name, label, what]) => {
+      const rows = agentNotePermissions().map(([name, label, what]) => {
         const choices = this._choice(
           {
             className: "sval-agent-notes",
             name: `sval-agent-${name}-${id}`,
             attrs: { "aria-label": label },
           },
-          NOTE_ANSWER_LABELS.map(([value, answer]) =>
+          noteAnswerLabels().map(([value, answer]) =>
             htmlElement(
               document,
               "sval-choice-option",
@@ -1046,8 +1046,8 @@
         className: "sval-agent-select sval-agent-open-pages",
         options: [
           ["", sameAsEvery(policy, "open")],
-          ["allow", ANSWER_LABELS.allow],
-          ["deny", ANSWER_LABELS.deny],
+          ["allow", answerLabels().allow],
+          ["deny", answerLabels().deny],
         ],
         value: lazy.OPEN_ANSWERS.includes(own) ? own : "",
         dataset: { svalKey: `open:${id}:${site}` },
@@ -1154,13 +1154,13 @@
           },
         },
         this._ruleSetting(
-          SITE_SETTINGS.open.name,
-          SITE_SETTINGS.open.site,
+          siteSettings().open.name,
+          siteSettings().open.site,
           open
         ),
         this._ruleSetting(
-          SITE_SETTINGS.changes.name,
-          SITE_SETTINGS.changes.site,
+          siteSettings().changes.name,
+          siteSettings().changes.site,
           this._fileSelect(id, policy, site, "changes")
         ),
         this._ruleSetting(
@@ -1270,7 +1270,7 @@
         disabled: blocked,
         title: blocked ? text("agents-rule-tools-cannot-open", { site }) : "",
         options: [
-          ["", ANSWER_LABELS.ask],
+          ["", answerLabels().ask],
           ["allow", text("agents-rule-tools-allowed")],
           ["deny", text("agents-rule-tools-blocked")],
         ],
@@ -1466,13 +1466,13 @@
                 "",
                 kind === "changes"
                   ? sameAsEvery(policy, "changes")
-                  : ANSWER_LABELS.ask,
+                  : answerLabels().ask,
               ],
-              ["allow", ANSWER_LABELS.allow],
-              ["deny", ANSWER_LABELS.deny],
+              ["allow", answerLabels().allow],
+              ["deny", answerLabels().deny],
             ]
           : [
-              ["", ANSWER_LABELS.ask],
+              ["", answerLabels().ask],
               ...(folders.length
                 ? [
                     [
@@ -1483,7 +1483,7 @@
                     ],
                   ]
                 : []),
-              ["deny", ANSWER_LABELS.deny],
+              ["deny", answerLabels().deny],
             ];
       const select = htmlElement(document, "sval-select", {
         className: "sval-agent-select sval-agent-file",
@@ -1526,7 +1526,7 @@
         className: "sval-agent-select sval-agent-file",
         title: schemes.join("\n"),
         options: [
-          ["", ANSWER_LABELS.ask],
+          ["", answerLabels().ask],
           ...(schemes.length
             ? [
                 [
@@ -1535,7 +1535,7 @@
                 ],
               ]
             : []),
-          ["deny", ANSWER_LABELS.deny],
+          ["deny", answerLabels().deny],
         ],
         value,
         dataset: { svalKey: `apps:${id}:${site}` },
@@ -1565,7 +1565,7 @@
           const select = htmlElement(document, "sval-select", {
             className:
               "sval-agent-select sval-agent-file sval-agent-chip-select",
-            options: APP_ANSWERS,
+            options: appAnswers(),
             value: apps[scheme],
             dataset: { svalKey: `app:${id}:${site}:${scheme}` },
             attrs: {

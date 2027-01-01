@@ -11,7 +11,10 @@
  * Nothing moves while a menu is open.
  */
 
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
 
@@ -49,10 +52,15 @@ class MenuBarOverflow {
     this.menus = [...bar.children].filter(el => el.localName === "menu");
     /** Each menu's width in the bar, kept for while it is in ». */
     this.widths = new Map();
+    /** Whether a menu's name changed since the widths were measured. */
+    this.renamed = false;
 
     this.more = doc.createXULElement("menu");
     this.more.id = MENU_BAR_OVERFLOW_ID;
-    this.more.setAttribute("label", text("menubar-more-menus"));
+    const label = () =>
+      this.more.setAttribute("label", text("menubar-more-menus"));
+    label();
+    onLanguageChange(win, label);
     this.popup = doc.createXULElement("menupopup");
     this.popup.setAttribute("sval-menu", "");
     this.more.append(this.popup);
@@ -74,6 +82,16 @@ class MenuBarOverflow {
     // The last of the bar's menus to close, after which a fit that found one
     // open can run.
     this.row.addEventListener("DOMMenuBarInactive", fit);
+    // A menu's name in another language has another width, whether Sval
+    // or Fluent words it, and Fluent does so some time after the language
+    // changes.
+    const names = new win.MutationObserver(() => {
+      this.renamed = true;
+      this.fitOnceLaidOut();
+    });
+    for (const menu of this.menus) {
+      names.observe(menu, { attributeFilter: ["label"] });
+    }
     // Some menus get their names and letters from Fluent.
     doc.l10n.ready.then(() => {
       if (!win.closed) {
@@ -90,6 +108,21 @@ class MenuBarOverflow {
       this.bar.querySelector(":scope > menu[open]") ||
       this.win.getComputedStyle(this.row).visibility === "collapse"
     ) {
+      return;
+    }
+    if (this.renamed) {
+      // A menu in » has no width of its own to measure, so every menu goes
+      // back in the bar and is measured there.
+      this.renamed = false;
+      this.widths.clear();
+      for (const menu of this.menus) {
+        if (menu.parentNode === this.popup) {
+          this.bar.insertBefore(menu, this.more);
+        }
+      }
+      this.more.hidden = true;
+      this.setKeys();
+      this.fitOnceLaidOut();
       return;
     }
     const room = this.room();
@@ -127,6 +160,23 @@ class MenuBarOverflow {
     }
     this.more.hidden = kept === this.menus.length;
     this.setKeys();
+  }
+
+  /** Fits the menus once the window's layout holds what has changed. */
+  fitOnceLaidOut() {
+    let laidOut;
+    try {
+      laidOut = this.win.promiseDocumentFlushed(() => {});
+    } catch {
+      // The window has no layout yet (`promiseDocumentFlushed`), and no menu
+      // is in » before the row's first size fits them.
+      return;
+    }
+    laidOut.then(() => {
+      if (!this.win.closed) {
+        this.fit();
+      }
+    });
   }
 
   /**

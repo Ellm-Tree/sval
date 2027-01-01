@@ -97,6 +97,7 @@ support-files = [
   "sval_extension_install_helpers.js",
   "sval_extension_notices_helpers.js",
   "sval_first_run_helpers.js",
+  "sval_languages_helpers.js",
   "sval_header_helpers.js",
   "sval_header_toggle_helpers.js",
   "sval_downloads_helpers.js",
@@ -633,6 +634,8 @@ run-if = ["os == 'mac'"]
 
 ["browser_sval_firefox_questions.js"]
 
+["browser_sval_first_run_language.js"]
+
 ["browser_sval_forget_site.js"]
 
 ["browser_sval_forget_site_rules.js"]
@@ -755,6 +758,8 @@ support-files = ["sval_isolated_links.html"]
 run-if = ["os == 'win'", "os == 'mac'"]
 
 ["browser_sval_keyboard_shortcuts.js"]
+
+["browser_sval_language_live.js"]
 
 ["browser_sval_launch.js"]
 
@@ -1185,6 +1190,8 @@ run-if = ["os == 'linux'", "os == 'mac'"]
 ["browser_sval_settings_folder.js"]
 
 ["browser_sval_settings_kagi.js"]
+
+["browser_sval_settings_language.js"]
 
 ["browser_sval_settings_lists.js"]
 

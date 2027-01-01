@@ -513,7 +513,8 @@ export function describeKey(button, keyId, label, keys = button.ownerDocument) {
  *
  * @param {Element} button
  * @param {string} keyId
- * @param {string} label
+ * @param {string|(() => string)} label The label, or what reads it for a
+ *   button that stays as Sval's language changes.
  * @param {Document} [keys] As {@link describeKey} takes it.
  */
 export function keepKeyDescribed(
@@ -522,7 +523,13 @@ export function keepKeyDescribed(
   label,
   keys = button.ownerDocument
 ) {
-  const describe = () => describeKey(button, keyId, label, keys);
+  const describe = () =>
+    describeKey(
+      button,
+      keyId,
+      typeof label === "function" ? label() : label,
+      keys
+    );
   describe();
   for (const type of ["mouseover", "focus"]) {
     button.addEventListener(type, describe);

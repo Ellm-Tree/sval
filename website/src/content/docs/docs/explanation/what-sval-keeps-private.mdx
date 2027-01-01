@@ -3,6 +3,8 @@ title: What Sval keeps private
 description: What Sval keeps on your computer, every service it contacts and why, and what it does against tracking and fingerprinting.
 ---
 
+import Since from "../../../../components/docs/Since.astro";
+
 Sval sends no usage data. It contacts only the services named on this
 page. A test launches a fresh install of Sval and records every connection
 Sval makes. The test fails on any host that isn't on Sval's list.
@@ -109,7 +111,25 @@ Out of the box, Sval contacts these services, each for a reason:
 - **Mozilla's Web Push service.** Sval contacts Web Push only while a site
   you allowed can send you notifications.
 
+<Since v="0.1.0">
+
+- **Sval's list of languages.** Sval asks `download.sval.app` which
+  languages your version of Sval comes in when you first set up Sval and
+  when you open Settings › General. The request reveals your version of
+  Sval.
+
+</Since>
+
 Sval contacts these only once you choose them:
+
+<Since v="0.1.0">
+
+- **A language for Sval.** When you choose a language other than English,
+  Sval downloads the language from `download.sval.app`, and downloads the
+  language again for each update of Sval. Each download reveals the
+  language and your version of Sval.
+
+</Since>
 
 - **Kagi.** Sval contacts Kagi when you choose Kagi as your search engine.
 - **An encrypted DNS resolver.** When you turn on Secure DNS, Sval

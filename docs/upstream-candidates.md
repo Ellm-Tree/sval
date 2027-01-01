@@ -3141,6 +3141,19 @@ Each entry gives:
 - **Upstream**: the branch for an open panel, without the lines that place a
   hint over the page. Not submitted.
 
+### Permission names and Paste and Go keep the old language after a live change
+
+- **Patch**: `text-follows-language-change.patch`.
+- **Mozilla bug**: not searched for yet.
+- **Defect**: the string bundle service drops its bundles on
+  `intl:app-locales-changed`, but `SitePermissions.sys.mjs` holds one in
+  `gStringBundle` for the life of the process, and `UrlbarInput` reads
+  `pasteAndGo.label` once per window. With `intl.multilingual.liveReload`,
+  Firefox's default, both keep the language they were read in.
+- **Evidence**: read in the code. No test covers it: Fluent's accented
+  language leaves `.properties` text alone.
+- **Upstream**: both changes as they are. Not submitted.
+
 ## Backports carried until the pin reaches them
 
 Mozilla has fixed these upstream. They stay listed only so the patch or pref is

@@ -26,7 +26,10 @@
  */
 
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
 
@@ -264,6 +267,14 @@ export class SvalFavoritesView {
     popup.dataset.folderGuid = folderGuid;
     popup.addEventListener("popupshowing", this);
     popup.addEventListener("command", this);
+    // The rows of the last opening are in the language Sval was in then,
+    // and stay in the closed popup until the next opening fills it.
+    onLanguageChange(popup.documentGlobal, () => {
+      if (popup.isConnected && popup.state === "closed") {
+        // `SvalMenu` leaves a menu's `data-fixed` items in place.
+        lazy.SvalMenu.fill(popup, [], { look: null });
+      }
+    });
     popup.addEventListener("DOMMenuItemActive", this);
     popup.addEventListener("DOMMenuItemInactive", this);
     if (dragAndDrop) {

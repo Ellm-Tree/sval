@@ -907,7 +907,7 @@ var SvalPanel = {
           "moz-src:///browser/components/sval/SvalFavoritesView.sys.mjs",
         showDropLine:
           "moz-src:///browser/components/sval/SvalFavoritesView.sys.mjs",
-        keepKeyDescribed: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
+        describeKey: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
         ariaShortcut: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
         shortcutText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
         clickText: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
@@ -1085,7 +1085,6 @@ var SvalPanel = {
     const favoritesLabel = htmlElement(document, "span", {
       attrs: { class: "sval-label" },
     });
-    favoritesLabel.textContent = this._text("panel-favorites-button");
     favorites.append(favoritesLabel);
     const favoritesBar = htmlElement(document, "div", {
       attrs: { class: "sval-favorites-bar" },
@@ -1105,10 +1104,13 @@ var SvalPanel = {
     const addTabLabel = htmlElement(document, "span", {
       attrs: { class: "sval-label" },
     });
-    const newTab = this._text("panel-new-tab-button");
-    addTabLabel.textContent = newTab;
     addTab.append(addTabLabel);
-    this._modules.keepKeyDescribed(addTab, "key_newNavigatorTab", newTab);
+    // Settings › Keyboard can remap the key while the window is open, and
+    // tells no one (`CustomKeys.changeKey`), so the tooltip is written again
+    // each time the pointer or the focus reaches the button.
+    for (const type of ["mouseover", "focus"]) {
+      addTab.addEventListener(type, () => this._describeNewTab());
+    }
     // "New workspace" is not here: a workspace is made where workspaces are
     // chosen, the switcher (`SvalPanelSwitcher.fill`).
     // Named in its tooltip as New tab is, which is all the 48px panel shows
@@ -1117,13 +1119,11 @@ var SvalPanel = {
       attrs: {
         class: "sval-newtab is-folder",
         "data-command": "addGroup",
-        title: this._text("panel-new-group-button"),
       },
     });
     const addGroupLabel = htmlElement(document, "span", {
       attrs: { class: "sval-label" },
     });
-    addGroupLabel.textContent = this._text("panel-new-group-button");
     addGroup.append(addGroupLabel);
     // New tab first: with Firefox's strip gone the panel is the only tab
     // surface, so the commonest act a tab surface has needs the first place in
@@ -1195,8 +1195,6 @@ var SvalPanel = {
       attrs: {
         class: "sval-feedback-button",
         "data-command": "toggleFeedback",
-        title: this._text("panel-feedback-button"),
-        "aria-label": this._text("panel-feedback-button"),
       },
     });
     // The window's now-playing card (spec §10.7), across the top of the
@@ -1209,7 +1207,6 @@ var SvalPanel = {
       attrs: {
         class: "sval-media-bar",
         role: "group",
-        "aria-label": this._text("panel-media-card-label"),
       },
     });
     mediaBar.hidden = true;
@@ -1255,7 +1252,6 @@ var SvalPanel = {
         type: "range",
         min: "0",
         step: "any",
-        "aria-label": this._text("panel-media-position-label"),
       },
     });
     mediaScrubber.addEventListener("input", () => this._scrubMedia(false));
@@ -1273,8 +1269,6 @@ var SvalPanel = {
         attrs: {
           class: "sval-media-control",
           "data-command": "mediaPictureInPicture",
-          title: this._text("panel-media-picture-in-picture"),
-          "aria-label": this._text("panel-media-picture-in-picture"),
           disabled: "",
         },
       })
@@ -1291,8 +1285,6 @@ var SvalPanel = {
         attrs: {
           class: "sval-media-control",
           "data-command": "mediaStop",
-          title: this._text("panel-media-stop"),
-          "aria-label": this._text("panel-media-stop"),
         },
       })
     );
@@ -1384,6 +1376,13 @@ var SvalPanel = {
       pins,
       page,
     };
+    this._labelFrame();
+    if (!this._followsLanguage) {
+      this._followsLanguage = true;
+      ChromeUtils.importESModule(
+        "moz-src:///browser/components/sval/SvalText.sys.mjs"
+      ).onLanguageChange(window, () => this._languageChanged());
+    }
     this._applyPanelWidth();
 
     this._edgeObserver?.disconnect();
@@ -1465,6 +1464,107 @@ var SvalPanel = {
       listening.pref(pref, () => this.strip.render());
     }
     this.strip.applyKind();
+  },
+
+  /** Whether this window's panel hears Sval's language change. */
+  _followsLanguage: false,
+
+  /**
+   * Writes the text of the frame `_build` makes, which no render draws:
+   * the footer's and the header's buttons, the now-playing card's fixed
+   * labels and the panel's edge.
+   */
+  _labelFrame() {
+    const { container, favorites, header, footer, mediaBar } = this._els;
+    const label = (element, id, ...attributes) => {
+      const text = this._text(id);
+      for (const attribute of attributes) {
+        element.setAttribute(attribute, text);
+      }
+      return text;
+    };
+    favorites.querySelector(".sval-label").textContent = this._text(
+      "panel-favorites-button"
+    );
+    header.querySelector('[data-command="addTab"] > .sval-label').textContent =
+      this._text("panel-new-tab-button");
+    this._describeNewTab();
+    const addGroup = header.querySelector('[data-command="addGroup"]');
+    addGroup.querySelector(".sval-label").textContent = label(
+      addGroup,
+      "panel-new-group-button",
+      "title"
+    );
+    label(
+      footer.querySelector(".sval-feedback-button"),
+      "panel-feedback-button",
+      "title",
+      "aria-label"
+    );
+    label(mediaBar, "panel-media-card-label", "aria-label");
+    label(
+      mediaBar.querySelector(".sval-media-scrubber"),
+      "panel-media-position-label",
+      "aria-label"
+    );
+    label(
+      mediaBar.querySelector('[data-command="mediaPictureInPicture"]'),
+      "panel-media-picture-in-picture",
+      "title",
+      "aria-label"
+    );
+    label(
+      mediaBar.querySelector('[data-command="mediaStop"]'),
+      "panel-media-stop",
+      "title",
+      "aria-label"
+    );
+    label(
+      container.querySelector(":scope > .sval-panel-resizer"),
+      "panel-resize-label",
+      "aria-label"
+    );
+  },
+
+  /**
+   * Names New Tab's key in the button's tooltip, as the key is assigned
+   * (`describeKey`).
+   */
+  _describeNewTab() {
+    this._modules.describeKey(
+      this._els.header.querySelector('[data-command="addTab"]'),
+      "key_newNavigatorTab",
+      this._text("panel-new-tab-button")
+    );
+  },
+
+  /**
+   * Reads again, in the language Sval changed to, every string the panel
+   * keeps on show. The frame is labelled in place and the rows are drawn
+   * afresh by a render, so the tree keeps its scroll position, its focus
+   * and its selection, and a delete waiting on Undo still waits. A window
+   * whose frame is not built yet reads its text as it builds.
+   */
+  _languageChanged() {
+    if (!this._els) {
+      return;
+    }
+    this._labelFrame();
+    this.strip.label();
+    this._pins?.label();
+    // Each formats its fixed items as it is built, and takes the place of
+    // the one of its name.
+    this._els.contextMenu = this.rowMenu.build();
+    this._els.workspaceMenu = this.switcher.buildWorkspaceMenu();
+    // What each kept row and the footer's indicator were drawn from holds
+    // no language, so neither would be drawn again for it.
+    this._rowEls = new Map();
+    this._shownIndicator = null;
+    this._shownIndicatorActions = null;
+    const { tree } = this._els;
+    const scrolled = tree.scrollTop;
+    this.render();
+    tree.scrollTop = scrolled;
   },
 
   /**

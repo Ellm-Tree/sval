@@ -158,8 +158,15 @@ export const SvalFirstRun = {
    *   `previewWorkspace(fields)`,
    *   `end({ outcome, answers, completed })`, which answers
    *   `{ importing }`, `runImport(entries, onProgress)`,
-   *   `openSyncSettings()`, `signInToKagi(url)`, `kagiSignedIn()` and
-   *   `syncedSearch()`.
+   *   `openSyncSettings()`, `signInToKagi(url)`, `kagiSignedIn()`,
+   *   `syncedSearch()`, `languages()`, which answers
+   *   `{ current, languages }`, the code of the language Sval is in and
+   *   each language it can be in as `{ code, name }`, and rejects when the
+   *   list can't be had, and `setLanguage(code, onProgress)`, which
+   *   resolves once Sval is in the language and rejects, with nothing
+   *   changed, when it can't be had; `onProgress(got, of)` is called as it
+   *   downloads. A caller that leaves `languages` out gets no language
+   *   button.
    * @param {object} options.facts What `SvalFirstRunModel` is told about this
    *   device: `importAvailable`, `isDefaultBrowser`, and `earlier`, the
    *   answers an interrupted first run already applied.

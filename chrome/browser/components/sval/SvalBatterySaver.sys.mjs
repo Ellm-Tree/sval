@@ -25,7 +25,10 @@
 import { SvalLog } from "moz-src:///browser/components/sval/SvalLog.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/settings.ftl");
 
@@ -205,35 +208,24 @@ function panelFor(win) {
     className: "sval-notice-tile sval-battery-saver-tile",
   });
   tile.setAttribute("aria-hidden", "true");
-  const heading = htmlElement(
-    doc,
-    "h2",
-    { id: `${PANEL_ID}-heading`, className: "sval-battery-saver-heading" },
-    text("settings-battery-notice-heading")
-  );
-  const body = htmlElement(
-    doc,
-    "p",
-    { className: "sval-notice-text" },
-    text("settings-battery-notice-body")
-  );
-  const settings = htmlElement(
-    doc,
-    "button",
-    { className: "sval-notice-link text-link", type: "button" },
-    text("settings-battery-notice-settings")
-  );
+  const heading = htmlElement(doc, "h2", {
+    id: `${PANEL_ID}-heading`,
+    className: "sval-battery-saver-heading",
+  });
+  const body = htmlElement(doc, "p", { className: "sval-notice-text" });
+  const settings = htmlElement(doc, "button", {
+    className: "sval-notice-link text-link",
+    type: "button",
+  });
   settings.dataset.action = "settings";
   settings.addEventListener("click", () => {
     panel.hidePopup();
     win.openPreferences(SETTINGS_PANE);
   });
-  const off = htmlElement(
-    doc,
-    "button",
-    { className: "footer-button small-button primary", type: "button" },
-    text("settings-battery-notice-off")
-  );
+  const off = htmlElement(doc, "button", {
+    className: "footer-button small-button primary",
+    type: "button",
+  });
   off.dataset.action = "off";
   off.addEventListener("click", () => {
     panel.hidePopup();
@@ -261,6 +253,15 @@ function panelFor(win) {
       )
     )
   );
+  // The popover outlives each opening, and a change of Sval's language.
+  const label = () => {
+    heading.textContent = text("settings-battery-notice-heading");
+    body.textContent = text("settings-battery-notice-body");
+    settings.textContent = text("settings-battery-notice-settings");
+    off.textContent = text("settings-battery-notice-off");
+  };
+  label();
+  onLanguageChange(win, label);
   panels.set(win, handle);
   return handle;
 }

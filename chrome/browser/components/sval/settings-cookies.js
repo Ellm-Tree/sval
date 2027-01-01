@@ -33,26 +33,27 @@
   const COOKIE_PREF = "network.cookie.cookieBehavior";
 
   /** What each `network.cookie.cookieBehavior` value is called. */
-  const WORDS = new Map([
-    [Ci.nsICookieService.BEHAVIOR_ACCEPT, text("settings-cookies-allow-all")],
-    [
-      Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN,
-      text("settings-cookies-partition"),
-    ],
-    [
-      Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER,
-      text("settings-cookies-block-trackers"),
-    ],
-    [
-      Ci.nsICookieService.BEHAVIOR_LIMIT_FOREIGN,
-      text("settings-cookies-block-unvisited"),
-    ],
-    [
-      Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN,
-      text("settings-cookies-block-other-sites"),
-    ],
-    [Ci.nsICookieService.BEHAVIOR_REJECT, text("settings-cookies-block-all")],
-  ]);
+  const cookieWords = () =>
+    new Map([
+      [Ci.nsICookieService.BEHAVIOR_ACCEPT, text("settings-cookies-allow-all")],
+      [
+        Ci.nsICookieService.BEHAVIOR_PARTITION_FOREIGN,
+        text("settings-cookies-partition"),
+      ],
+      [
+        Ci.nsICookieService.BEHAVIOR_REJECT_TRACKER,
+        text("settings-cookies-block-trackers"),
+      ],
+      [
+        Ci.nsICookieService.BEHAVIOR_LIMIT_FOREIGN,
+        text("settings-cookies-block-unvisited"),
+      ],
+      [
+        Ci.nsICookieService.BEHAVIOR_REJECT_FOREIGN,
+        text("settings-cookies-block-other-sites"),
+      ],
+      [Ci.nsICookieService.BEHAVIOR_REJECT, text("settings-cookies-block-all")],
+    ]);
 
   const OPTIONS = new Map(CHOICES)
     .get(COOKIE_CHOICE)
@@ -105,7 +106,7 @@
               controlAttrs: { label: text("settings-cookies-behavior") },
               options: OPTIONS.map(({ value }) => ({
                 value,
-                controlAttrs: { label: WORDS.get(Number(value)) },
+                controlAttrs: { label: cookieWords().get(Number(value)) },
               })),
             },
             {

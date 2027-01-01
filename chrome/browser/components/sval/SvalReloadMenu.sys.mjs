@@ -113,7 +113,8 @@ export const SvalReloadMenu = {
     }
     const handle = lazy.SvalMenu.create(doc, {
       name: RELOAD_MENU_ID,
-      items: ITEMS.map(item => ({ ...item, label: text(item.label) })),
+      // Each opening names the items in Sval's language then.
+      build: () => ITEMS.map(item => ({ ...item, label: text(item.label) })),
       onShowing,
       onCommand: id => {
         if (id === "clearCache") {

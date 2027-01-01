@@ -29,7 +29,7 @@ const { AWAY_LABELS } = ChromeUtils.importESModule(
 const { whenOf } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalMarkupWhen.sys.mjs"
 );
-const { textFrom } = ChromeUtils.importESModule(
+const { textFrom, onLanguageChange } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalText.sys.mjs"
 );
 const text = textFrom("sval/markup.ftl");
@@ -395,3 +395,6 @@ window.addEventListener(
 document.querySelector(".share").setAttribute("icon", iconURL("markup-share"));
 document.querySelector(".save").setAttribute("icon", iconURL("markup-save"));
 draw();
+// The rows are written by script, and the rest is markup that Gecko
+// translates again itself.
+onLanguageChange(window, draw);

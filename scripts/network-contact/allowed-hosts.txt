@@ -34,7 +34,7 @@ configuration.apple.com                   allowed  iPhone: the fraudulent websit
 proxy.safebrowsing.apple                  allowed  iPhone: the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
 proxy-safebrowsing.googleapis.com         allowed  iPhone: the fraudulent website warning WebKit gives the app, on by default (spec §10.9)
 push.services.mozilla.com                 allowed  Web Push, only while some site holds the notification permission
-download.sval.app                         allowed  update checks, once a day: the channel and platform only; a language pack and its release's list of packs, fetched only once the user picks a language other than English, for the running release and for the release an update leads to: the request shows the language and the Sval version (translation spec §5)
+download.sval.app                         allowed  update checks, once a day: the channel and platform only; the running release's list of language packs, once per session, at a new profile's first start and when Settings › General is opened: the request shows the Sval version; a language pack, fetched only once the user picks a language other than English, and that pack and its list again for the release an update leads to: the request shows the language and the Sval version (translation spec §5)
 duckduckgo.com                            allowed  search suggestions, from the default engine, as the user types
 edgedl.me.gvt1.com                        opt-in   Widevine, downloaded once the user allows DRM
 www.google.com                            opt-in   Widevine's download mirror

@@ -31,7 +31,10 @@
  */
 
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/common.ftl");
 
@@ -177,17 +180,26 @@ function buildCopies(win) {
     lazy.copyCleanAddress
   );
   const copy = button(COPY_ADDRESS_BUTTON_ID, "copy", lazy.copyAddress);
-  copy.title = text("launcher-copy-address");
-  return htmlElement(
+  const group = htmlElement(
     doc,
     "div",
-    {
-      id: COPIES_ID,
-      attrs: { role: "group", "aria-label": text("launcher-copies-label") },
-    },
+    { id: COPIES_ID, attrs: { role: "group" } },
     copy,
     clean
   );
+  const label = () => {
+    copy.title = text("launcher-copy-address");
+    group.setAttribute("aria-label", text("launcher-copies-label"));
+  };
+  label();
+  onLanguageChange(win, () => {
+    label();
+    // An open Launcher shows the clean copy's name too.
+    if (clean.title) {
+      refreshCopyTitle(win);
+    }
+  });
+  return group;
 }
 
 /**
@@ -513,6 +525,8 @@ export const SvalLauncher = {
       .then(() => {
         refreshPlaceholder(win);
         refreshKeyCap(win);
+        // A modifier's name is the language's (`shortcutText`).
+        onLanguageChange(win, () => refreshKeyCap(win));
         // Settings › Keyboard rewrites the key's own attributes
         // (`CustomKeys.changeKey`), and tells no one.
         const key = doc.getElementById(lazy.LAUNCHER_KEY);

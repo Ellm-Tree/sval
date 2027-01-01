@@ -87,9 +87,7 @@ add_task(async function a_language_leaves_website_language_as_it_was() {
   Assert.ok(!Services.prefs.prefHasUserValue(WEBSITE_LANGUAGE));
   const before = Services.locale.acceptLanguages;
 
-  Assert.deepEqual(await SvalLanguages.setLanguage("de"), {
-    restartNeeded: true,
-  });
+  await SvalLanguages.setLanguage("de");
   Assert.equal(Services.locale.requestedLocale, "de");
   Assert.equal(packInUse(), RELEASE, "Sval reads the pack's text");
   Assert.equal(
@@ -101,9 +99,7 @@ add_task(async function a_language_leaves_website_language_as_it_was() {
 
   // A list the user chose is left alone.
   Services.prefs.setStringPref(WEBSITE_LANGUAGE, "fr");
-  Assert.deepEqual(await SvalLanguages.setLanguage("en-US"), {
-    restartNeeded: false,
-  });
+  await SvalLanguages.setLanguage("en-US");
   Assert.equal(Services.locale.requestedLocale, "en-US");
   Assert.equal(packInUse(), null);
   await SvalLanguages.setLanguage("de");
@@ -127,13 +123,12 @@ add_task(async function a_pack_runs_only_in_its_release() {
   Assert.ok(!Services.locale.availableLocales.includes("de"));
   Assert.ok((await germanPack()).appDisabled, "the old pack is off");
 
-  // Once running, Sval fetches its own release's pack for the next start.
-  SvalLanguages.start();
-  Assert.ok(!SvalLanguages.restartNeeded);
+  // Once running, Sval fetches its own release's pack, and is in German as
+  // the pack starts.
   await publish(NEXT, { de: await makePack({ release: NEXT }) });
-  await within(SvalLanguages.ensureCurrent(), 10_000, "the pack to be staged");
-  Assert.ok(SvalLanguages.restartNeeded, "a restart would bring German");
-  Assert.equal(packInUse(), null, "the UI stays in one language until then");
+  await within(SvalLanguages.ensureCurrent(), 10_000, "the pack's install");
+  Assert.equal(packInUse(), NEXT, "Sval reads the new pack's text");
+  Assert.equal(Services.locale.appLocaleAsBCP47, "de");
 
   await startAnotherBuild();
   Assert.equal(packInUse(), NEXT);

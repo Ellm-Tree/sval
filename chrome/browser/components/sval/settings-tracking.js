@@ -166,11 +166,12 @@
   }
 
   /** What each of `SvalTrackingSettings`' switches is called. */
-  const SWITCH_LABELS = new Map([
-    ["sval-query-stripping", text("settings-tracking-query-stripping")],
-    ["sval-bounce-tracking", text("settings-tracking-bounce")],
-    ["sval-referrer-trim", text("settings-tracking-referrer-trim")],
-  ]);
+  const switchLabels = () =>
+    new Map([
+      ["sval-query-stripping", text("settings-tracking-query-stripping")],
+      ["sval-bounce-tracking", text("settings-tracking-bounce")],
+      ["sval-referrer-trim", text("settings-tracking-referrer-trim")],
+    ]);
 
   /**
    * The setting of the fingerprinting choice, which the Fingerprinting
@@ -209,7 +210,7 @@
       this.trackingItems = SWITCHES.map(([id]) => ({
         id: settingOf(id),
         advanced: true,
-        controlAttrs: { id, label: SWITCH_LABELS.get(id) },
+        controlAttrs: { id, label: switchLabels().get(id) },
       }));
 
       SettingGroupManager.registerGroups({

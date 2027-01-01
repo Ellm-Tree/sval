@@ -39,7 +39,7 @@
   });
 
   /** Each blocking level's name and what it does (protections spec §1.3). */
-  const BLOCKING_LEVELS = {
+  const blockingLevels = () => ({
     off: {
       label: text("settings-blocking-level-off"),
       desc: text("settings-blocking-level-off-description"),
@@ -56,7 +56,7 @@
       label: text("settings-blocking-level-custom"),
       desc: text("settings-blocking-level-custom-description"),
     },
-  };
+  });
 
   /**
    * Has `emitChange` run on each of `topics`, and returns what stops it, as
@@ -250,7 +250,7 @@
           }
           ui._setText(
             this._els.blockingLevelDesc,
-            BLOCKING_LEVELS[level]?.desc ?? ""
+            blockingLevels()[level]?.desc ?? ""
           );
           this._describeBlockingLists(level);
           this._describeAllowed(level);
@@ -272,7 +272,7 @@
     _blockingSwitched(from, host = "") {
       const view = this._blockingView;
       if (from) {
-        const level = BLOCKING_LEVELS[from].label;
+        const level = blockingLevels()[from].label;
         view.msg = host
           ? text("settings-blocking-now-custom-added", { level, host })
           : text("settings-blocking-now-custom", { level });
@@ -346,7 +346,7 @@
      */
     async _askBlockingLevel(level) {
       const bb = lazy.SvalBlocking;
-      const label = BLOCKING_LEVELS[level].label;
+      const label = blockingLevels()[level].label;
       const added = bb.catalog().filter(list => list.user).length;
       const opener = document.activeElement?.dataset?.svalKey ?? null;
       this._blockingView.confirm = level;

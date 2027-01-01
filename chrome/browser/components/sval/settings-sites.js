@@ -60,7 +60,7 @@
   const SITES_SHOWN = 8;
 
   /** The Sites card's filter. */
-  const SITE_FILTERS = [
+  const siteFilters = () => [
     ["all", text("settings-sites-filter-all")],
     ["off", text("settings-sites-filter-off")],
     ["fingerprinting", text("settings-sites-filter-fingerprinting")],
@@ -73,7 +73,7 @@
   ];
 
   /** A site's Protections choice. */
-  const SITE_PROTECTIONS = [
+  const siteProtections = () => [
     ["on", text("settings-sites-protections-on")],
     ["full", text("settings-sites-protections-full")],
     ["fingerprinting", text("settings-sites-protections-fingerprinting")],
@@ -299,7 +299,7 @@
           id: "sval-sites-filter",
           label: text("settings-sites-filter-label"),
           options: [
-            ...SITE_FILTERS,
+            ...siteFilters(),
             ...lazy.MEDIA_CHOICES.map(([choice]) => [
               choice,
               text("settings-sites-filter-media", { choice }),
@@ -641,7 +641,7 @@
       const rule = own.protections ?? {};
       const lines = own.removed ?? [];
       const shown = own.shown ?? [];
-      const protections = new Map(SITE_PROTECTIONS).get(rule.protections);
+      const protections = new Map(siteProtections()).get(rule.protections);
       if (protections && rule.protections !== "on") {
         words.push([`protections:${rule.protections}`, protections]);
       }
@@ -981,7 +981,7 @@
      *   Mozilla's fix overridden, as in a private window's protection button.
      */
     _siteProtectionChoices() {
-      return SITE_PROTECTIONS.map(([value, words]) => [
+      return siteProtections().map(([value, words]) => [
         value,
         words,
         (value === "fingerprinting" || value === "full") && inPrivateWindow(),

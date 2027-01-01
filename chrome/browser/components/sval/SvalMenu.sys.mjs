@@ -28,6 +28,8 @@
  *   `popupAttributes` for the submenu's popup.
  */
 
+import { onLanguageChange } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   ariaShortcut: "moz-src:///browser/components/sval/SvalKeys.sys.mjs",
@@ -573,6 +575,16 @@ export const SvalMenu = {
     };
     if (items) {
       render(popup, items);
+    }
+    if (build) {
+      // What the last opening built is in the language Sval was in then,
+      // and stays in the closed popup, where a screen reader's tree and a
+      // test's reading still find it. The next opening builds it again.
+      onLanguageChange(doc.defaultView, () => {
+        if (popup.isConnected && popup.state === "closed") {
+          render(popup, []);
+        }
+      });
     }
     wireSubmenus(popup);
     popup.addEventListener("popupshowing", event => {

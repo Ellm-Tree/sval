@@ -27,7 +27,10 @@
  * one is shown and would fold an update notice into its banner.
  */
 
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
 
@@ -113,6 +116,11 @@ const SVAL_NOTICES_TOPIC = "sval-app-notices";
  * `{ key, title, text, actions, addonId, tone, icon, place }`.
  */
 const svalNotices = [];
+
+// Every line is formatted as it is listed, so the lists are drawn again.
+onLanguageChange(svalNotices, () =>
+  Services.obs.notifyObservers(null, SVAL_NOTICES_TOPIC)
+);
 
 /** How many extension alerts the app menu lists at most. */
 const MAX_EXTENSION_ALERTS = 4;
@@ -298,6 +306,13 @@ function extensionLines(win) {
 }
 
 /**
+ * @param {string|(() => string)} words A notice's words as
+ *   {@link showNotice} was given them.
+ * @returns {string} The words, in the language Sval is in.
+ */
+const said = words => (typeof words === "function" ? words() : words);
+
+/**
  * Sval's own notices for one place, newest first. A line's actions take its
  * notice away before they run.
  *
@@ -310,10 +325,12 @@ function svalLines(place) {
     .filter(notice => notice.place === place)
     .map(notice => ({
       ...notice,
+      title: said(notice.title),
+      text: said(notice.text),
       source: notice,
       actions: notice.actions.map(({ key, label, run }) => ({
         key,
-        label,
+        label: said(label),
         run: () => {
           removeNotice(notice.key);
           run?.();
@@ -403,8 +420,13 @@ export function watchNotices(onChange) {
  * its {@link toolbarLines} with `place` "toolbar", until one of its actions is taken. Each action takes the notice away, then runs.
  * A notice shown again under the same key replaces the one before.
  *
+ * A notice stands until it is answered, which a change of Sval's language
+ * may come before. So its words, its title and its actions' labels are each
+ * given as a function that formats them, which runs each time the notice is
+ * drawn. A plain string serves for words that are in no language.
+ *
  * @param {string} key Names the notice.
- * @param {string} words
+ * @param {string|(() => string)} words
  * @param {object[]} actions `{ label, run, key }` each, `run` optional;
  *   `key` names the action on its button, as `data-action`.
  * @param {object} [options]
@@ -412,7 +434,8 @@ export function watchNotices(onChange) {
  * @param {"info"|"warning"} [options.tone]
  * @param {"extensions"|"toolbar"} [options.place] A notice in the toolbar
  *   has two actions, the main one first.
- * @param {string} [options.title] A toolbar notice's heading, on a line of its own.
+ * @param {string|(() => string)} [options.title] A toolbar notice's
+ *   heading, on a line of its own.
  * @param {string} [options.icon] A toolbar notice's icon, a name
  *   `sval-header.css` draws on its tile.
  */

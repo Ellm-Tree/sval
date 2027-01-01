@@ -83,6 +83,10 @@ async function makePack({
 } = {}) {
   const file = AddonTestUtils.createTempXPIFile({
     [`browser/localization/${locale}/sval/test.ftl`]: `built-for = ${release}\n`,
+    // A reader of Sval's text reads the brand's file with its own, and a
+    // language that lacks either file gives it no text at all.
+    [`browser/localization/${locale}/branding/brand.ftl`]:
+      "-brand-short-name = Sval\n",
     "manifest.json": {
       manifest_version: 2,
       name: `Language: ${locale}`,
@@ -166,6 +170,9 @@ async function publish(release, packs, options = {}) {
   );
   options.afterSigning?.(bytes);
   options.signature?.(signature);
+  // Sval asks for a release's list once, since a real release's never
+  // changes, so a list published again is one it has yet to read.
+  SvalLanguages.setSourceForTests({});
   serve(`/langpacks/${release}/packs.json`, bytes);
   serve(`/langpacks/${release}/packs.json.sig`, signature);
   for (const [locale, pack] of Object.entries(packs)) {

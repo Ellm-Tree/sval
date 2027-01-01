@@ -31,7 +31,10 @@ import * as Row from "moz-src:///browser/components/sval/SvalDownloadRow.sys.mjs
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { SvalMenu } from "moz-src:///browser/components/sval/SvalMenu.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/downloads.ftl");
 
@@ -59,6 +62,15 @@ const VIEWS = Object.freeze([
   { all: false, label: "downloads-view-this-workspace" },
   { all: true, label: "downloads-view-all-workspaces" },
 ]);
+
+/** A stopped site's choices, by action, each as its message. */
+const STOPPED_CHOICES = Object.freeze({
+  once: "downloads-stopped-allow-once",
+  always: "downloads-stopped-always-allow",
+  dont: "downloads-stopped-dont-allow",
+  never: "downloads-stopped-never-allow",
+  settings: "downloads-stopped-site-settings",
+});
 
 /** @type {WeakMap<Window, DownloadsPanel>} */
 const panels = new WeakMap();
@@ -159,6 +171,18 @@ class DownloadsPanel {
         this.relist();
       }
     });
+    onLanguageChange(win, () => {
+      this.label();
+      for (const row of this.rows.values()) {
+        row.update();
+      }
+      if (!this.loading) {
+        this.relist();
+      }
+      if (this.reviewing) {
+        this.drawReview(this.reviewing);
+      }
+    });
   }
 
   /** @param {Document} doc */
@@ -167,15 +191,12 @@ class DownloadsPanel {
       id: "sval-downloads-list",
       // The keyboard waits on the list itself while the rows are held.
       tabIndex: -1,
-      attrs: { role: "list", "aria-label": text("downloads-panel-label") },
+      attrs: { role: "list" },
     });
     this.swallowKey = event => this.onHeldKey(event);
-    this.clearButton = htmlElement(
-      doc,
-      "sval-button",
-      { id: "sval-downloads-clear" },
-      text("downloads-clear-list")
-    );
+    this.clearButton = htmlElement(doc, "sval-button", {
+      id: "sval-downloads-clear",
+    });
     this.clearButton.addEventListener("click", () => clear(this.win));
     this.footer = htmlElement(
       doc,
@@ -205,6 +226,33 @@ class DownloadsPanel {
     });
     this.list.addEventListener("contextmenu", event => this.onMenu(event));
     this.list.addEventListener("dragstart", event => this.onDrag(event));
+    this.label();
+  }
+
+  /**
+   * Puts the words on the parts the panel keeps from one opening to the
+   * next, in Sval's language, which can change while the window is open.
+   */
+  label() {
+    const name = text("downloads-panel-label");
+    this.popup.setAttribute("aria-label", name);
+    this.list.setAttribute("aria-label", name);
+    this.clearButton.textContent = text("downloads-clear-list");
+    const views = this.main.querySelector("#sval-downloads-views");
+    views?.setAttribute("aria-label", text("downloads-views-label"));
+    for (const option of views?.children ?? []) {
+      option.textContent = text(
+        VIEWS.find(view => String(view.all) === option.value).label
+      );
+    }
+    this.empty.querySelector(".sval-downloads-empty-show").textContent = text(
+      "downloads-empty-show-all"
+    );
+    const back = this.review.querySelector("#sval-downloads-review-back");
+    back.title = text("downloads-review-back");
+    back.setAttribute("aria-label", text("downloads-review-back"));
+    this.review.querySelector("#sval-downloads-review-learn-more").textContent =
+      text("downloads-review-learn-more");
   }
 
   /**
@@ -221,15 +269,12 @@ class DownloadsPanel {
       {
         id: "sval-downloads-views",
         look: "segments",
-        attrs: { "aria-label": text("downloads-views-label") },
       },
       ...VIEWS.map(view =>
-        htmlElement(
-          doc,
-          "sval-choice-option",
-          { className: "sval-downloads-view-option", value: String(view.all) },
-          text(view.label)
-        )
+        htmlElement(doc, "sval-choice-option", {
+          className: "sval-downloads-view-option",
+          value: String(view.all),
+        })
       )
     );
     group.addEventListener("change", () =>
@@ -246,12 +291,9 @@ class DownloadsPanel {
    * @returns {Element}
    */
   emptyState(doc) {
-    const show = htmlElement(
-      doc,
-      "sval-button",
-      { className: "sval-downloads-empty-show" },
-      text("downloads-empty-show-all")
-    );
+    const show = htmlElement(doc, "sval-button", {
+      className: "sval-downloads-empty-show",
+    });
     show.addEventListener("click", () => {
       listAll(this.win, true);
       doc.getElementById("sval-downloads-views")?.focus();
@@ -282,26 +324,19 @@ class DownloadsPanel {
     const back = htmlElement(doc, "button", {
       type: "button",
       id: "sval-downloads-review-back",
-      title: text("downloads-review-back"),
-      attrs: { "aria-label": text("downloads-review-back") },
     });
     back.addEventListener("click", () => this.closeReview());
     const title = htmlElement(doc, "h2", { id: "sval-downloads-review-title" });
     const body = htmlElement(doc, "p", { id: "sval-downloads-review-body" });
-    const learnMore = htmlElement(
-      doc,
-      "a",
-      {
-        id: "sval-downloads-review-learn-more",
-        // A support topic, which sval.app sends to the docs page that says
-        // how Sval knows a file is harmful and what it sends to know.
-        href: `${Services.urlFormatter.formatURLPref(
-          "app.support.baseURL"
-        )}harmful-downloads`,
-        hidden: true,
-      },
-      text("downloads-review-learn-more")
-    );
+    const learnMore = htmlElement(doc, "a", {
+      id: "sval-downloads-review-learn-more",
+      // A support topic, which sval.app sends to the docs page that says
+      // how Sval knows a file is harmful and what it sends to know.
+      href: `${Services.urlFormatter.formatURLPref(
+        "app.support.baseURL"
+      )}harmful-downloads`,
+      hidden: true,
+    });
     learnMore.addEventListener("click", event => {
       event.preventDefault();
       this.win.openTrustedLinkIn(learnMore.href, "tab");
@@ -484,6 +519,9 @@ class DownloadsPanel {
       for (const action of ["always", "dont", "never"]) {
         el.querySelector(`[data-action="${action}"]`).hidden = entry.blocked;
       }
+      for (const button of el.querySelectorAll("[data-action]")) {
+        button.textContent = text(STOPPED_CHOICES[button.dataset.action]);
+      }
       el.querySelector(".sval-download-name").textContent = entry.blocked
         ? text("downloads-stopped-never", { site: entry.site })
         : text("downloads-stopped-multiple", { site: entry.site });
@@ -508,13 +546,12 @@ class DownloadsPanel {
   stoppedRow(site) {
     const doc = this.win.document;
     const id = `sval-download-stopped-${this.stoppedRows.size}-${Date.now()}`;
-    const choice = (action, type, label, run) => {
-      const button = htmlElement(
-        doc,
-        "sval-button",
-        { type, size: "small", dataset: { action } },
-        label
-      );
+    const choice = (action, type, run) => {
+      const button = htmlElement(doc, "sval-button", {
+        type,
+        size: "small",
+        dataset: { action },
+      });
       button.addEventListener("click", () => {
         if (!this.held()) {
           run(this.win, site);
@@ -556,35 +593,20 @@ class DownloadsPanel {
           doc,
           "span",
           { className: "sval-download-stopped-choices" },
-          choice(
-            "once",
-            "primary",
-            text("downloads-stopped-allow-once"),
-            (win, name) => SvalAutoDownloads.allowOnce(win, name)
+          choice("once", "primary", (win, name) =>
+            SvalAutoDownloads.allowOnce(win, name)
           ),
-          choice(
-            "always",
-            "secondary",
-            text("downloads-stopped-always-allow"),
-            (win, name) => SvalAutoDownloads.allowAlways(win, name)
+          choice("always", "secondary", (win, name) =>
+            SvalAutoDownloads.allowAlways(win, name)
           ),
-          choice(
-            "dont",
-            "secondary",
-            text("downloads-stopped-dont-allow"),
-            (win, name) => SvalAutoDownloads.dontAllow(win, name)
+          choice("dont", "secondary", (win, name) =>
+            SvalAutoDownloads.dontAllow(win, name)
           ),
-          choice(
-            "never",
-            "secondary",
-            text("downloads-stopped-never-allow"),
-            (win, name) => SvalAutoDownloads.neverAllow(win, name)
+          choice("never", "secondary", (win, name) =>
+            SvalAutoDownloads.neverAllow(win, name)
           ),
-          choice(
-            "settings",
-            "quiet",
-            text("downloads-stopped-site-settings"),
-            (win, name) => SvalAutoDownloads.openSettings(win, name)
+          choice("settings", "quiet", (win, name) =>
+            SvalAutoDownloads.openSettings(win, name)
           )
         )
       )
@@ -977,6 +999,18 @@ class DownloadsPanel {
    */
   openReview(download) {
     this.reviewing = download;
+    this.drawReview(download);
+    this.main.hidden = true;
+    this.review.hidden = false;
+    this.review.querySelector("#sval-downloads-review-remove").focus();
+  }
+
+  /**
+   * Draws the review's words and choices for `download`.
+   *
+   * @param {object} download
+   */
+  drawReview(download) {
     const doc = this.win.document;
     const words = Row.blockedText(download);
     this.review.dataset.verdict = download.error?.reputationCheckVerdict ?? "";
@@ -997,9 +1031,6 @@ class DownloadsPanel {
         download.error.reputationCheckVerdict ===
           lazy.Downloads.Error.BLOCK_VERDICT_MALWARE) ||
       !Services.prefs.getBoolPref("browser.safebrowsing.allowOverride", true);
-    this.main.hidden = true;
-    this.review.hidden = false;
-    remove.focus();
   }
 
   /** Shows the list again, with the keyboard on the row it left. */

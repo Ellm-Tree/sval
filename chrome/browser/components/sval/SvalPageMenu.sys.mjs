@@ -37,7 +37,10 @@ import {
   MARKUP_KEY,
   STYLE_KEY,
 } from "moz-src:///browser/components/sval/SvalKeys.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/window.ftl");
 
@@ -72,9 +75,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
   WebsiteFilter: "resource:///modules/policies/WebsiteFilter.sys.mjs",
 });
 
-ChromeUtils.defineLazyGetter(lazy, "browserBundle", () =>
-  Services.strings.createBundle("chrome://browser/locale/browser.properties")
-);
+/**
+ * Asked for at each use: the service drops its bundles when Sval's language
+ * changes (`nsStringBundleService::Observe`), and one held from before
+ * keeps the language it was read in.
+ *
+ * @returns {nsIStringBundle}
+ */
+const browserBundle = () =>
+  Services.strings.createBundle("chrome://browser/locale/browser.properties");
 
 export const PAGE_MENU_ID = "contentAreaContextMenu";
 
@@ -1228,14 +1237,14 @@ function pageToolItems(win, menu, ctx) {
     entry("context-searchselect", {
       hidden: !search,
       label: search
-        ? lazy.browserBundle.formatStringFromName("contextMenuSearch", [
+        ? browserBundle().formatStringFromName("contextMenuSearch", [
             search.engine.name,
             shortened(search.text),
           ])
         : "",
       attributes: {
         accesskey: search
-          ? lazy.browserBundle.GetStringFromName("contextMenuSearch.accesskey")
+          ? browserBundle().GetStringFromName("contextMenuSearch.accesskey")
           : null,
       },
       run: (m, event) => {
@@ -1537,6 +1546,13 @@ export const SvalPageMenu = {
       SvalMenu.fill(popup, drawable(itemsFor(win, menu), runs));
     };
     draw(null);
+    // The items wait in the closed popup, where a screen reader's and a
+    // test's reading find them before the menu has ever opened.
+    onLanguageChange(win, () => {
+      if (popup.state === "closed") {
+        draw(null);
+      }
+    });
 
     popup.addEventListener("popupshowing", event => {
       if (event.target !== popup) {

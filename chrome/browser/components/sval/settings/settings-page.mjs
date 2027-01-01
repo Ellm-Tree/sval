@@ -53,7 +53,7 @@ for (const url of [
 const { htmlElement } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalDom.sys.mjs"
 );
-const { textFrom } = ChromeUtils.importESModule(
+const { textFrom, onLanguageChange } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sval/SvalText.sys.mjs"
 );
 const text = textFrom("sval/settings.ftl");
@@ -63,6 +63,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SvalLog: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   describeError: "moz-src:///browser/components/sval/SvalLog.sys.mjs",
   SvalScope: "moz-src:///browser/components/sval/SvalScope.sys.mjs",
+  SvalSettingsReload:
+    "moz-src:///browser/components/sval/SvalSettingsReload.sys.mjs",
   iconURL: "moz-src:///browser/components/sval/SvalIcons.sys.mjs",
 });
 
@@ -1127,11 +1129,131 @@ const mounted = new Promise(resolve => {
   }
 });
 
+/**
+ * Where an element is, for the same element of the page built again: for
+ * the document and then each shadow tree down to it, the nearest id above
+ * it there and the way down from that by each child's place.
+ *
+ * @param {Element} el
+ * @returns {Array<{id: ?string, places: number[]}>}
+ */
+function whereIs(el) {
+  const steps = [];
+  for (let node = el; node; ) {
+    const root = node.getRootNode();
+    const places = [];
+    let at = node;
+    while (at !== root && !at.id) {
+      places.unshift([...at.parentNode.children].indexOf(at));
+      at = at.parentNode;
+    }
+    steps.unshift({ id: at === root ? null : at.id, places });
+    node = root.host ?? null;
+  }
+  return steps;
+}
+
+/**
+ * @param {Array<{id: ?string, places: number[]}>} steps As {@link whereIs}
+ *   gives them.
+ * @returns {?Element} The element there, or the last one on the way whose
+ *   shadow tree holds no such place.
+ */
+function elementAt(steps) {
+  let root = document;
+  let el = null;
+  for (const { id, places } of steps) {
+    let at = id ? root.getElementById(id) : root;
+    for (const place of places) {
+      at = at?.children[place];
+    }
+    if (!at) {
+      return el;
+    }
+    el = at;
+    root = el.shadowRoot;
+    if (!root) {
+      return el;
+    }
+  }
+  return el;
+}
+
+/**
+ * What the page shows that its address doesn't say, for the page built
+ * again in another language (`SvalSettingsReload`): how far it is
+ * scrolled, which Advanced are open and where the focus is. A search is
+ * left out, since its words are the old language's.
+ *
+ * @returns {object}
+ */
+function placeInPage() {
+  let focused = document.activeElement;
+  while (focused?.shadowRoot?.activeElement) {
+    focused = focused.shadowRoot.activeElement;
+  }
+  const onPage = focused && focused !== document.body;
+  return {
+    scrollTop: SvalSettingsPage.query
+      ? null
+      : document.getElementById("sval-settings-main").scrollTop,
+    open: Array.from(document.querySelectorAll("sval-advanced"))
+      .filter(advanced => advanced.open)
+      .map(whereIs),
+    focus: onPage ? whereIs(focused) : null,
+    focusShows: onPage && focused.matches(":focus-visible"),
+  };
+}
+
+/**
+ * Puts the page where {@link placeInPage} found it.
+ *
+ * @param {object} place
+ */
+function returnTo(place) {
+  for (const steps of place.open) {
+    const advanced = elementAt(steps);
+    if (advanced?.localName === "sval-advanced") {
+      advanced.open = true;
+    }
+  }
+  const scroller = document.getElementById("sval-settings-main");
+  if (place.scrollTop !== null) {
+    scroller.scrollTop = place.scrollTop;
+  }
+  // After a search the page is laid out anew, so the focus is scrolled to.
+  (place.focus && elementAt(place.focus))?.focus({
+    preventScroll: place.scrollTop !== null,
+    focusVisible: place.focusShows,
+  });
+}
+
 SvalSettingsPage.ready = mounted.then(async () => {
-  await SvalSettingsPage.go(location.hash || "general");
+  const again = lazy.SvalSettingsReload.take(window);
+  try {
+    await SvalSettingsPage.go(location.hash || "general");
+    if (again) {
+      returnTo(again.state);
+    }
+  } finally {
+    again?.uncover();
+  }
   // Says every section is drawn and bound, for whatever drives the page
   // from outside it.
   document.documentElement.dataset.svalSettings = "ready";
 });
+
+// Settings formats its words as it is built, so it shows another language
+// by being built again, once it is built: a page still loading holds words
+// of both languages.
+onLanguageChange(window, () =>
+  SvalSettingsPage.ready
+    .catch(() => {})
+    .then(() => {
+      if (!window.closed) {
+        lazy.SvalSettingsReload.reload(window, placeInPage());
+      }
+    })
+);
 
 window.SvalSettingsPage = SvalSettingsPage;

@@ -1,0 +1,144 @@
+Sval: read permission names and Paste and Go in the language Sval is in
+
+Sval's language changes while it runs. The string bundle service drops its
+bundles then (nsStringBundleService::Observe), but a bundle a module took
+earlier keeps the language it was read in: SitePermissions held one for the
+life of the process, and the address bar read Paste and Go's label once per
+window. Each asks the service at the time of use.
+
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index 1e6baf833d..c1a89420ff 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -4516,10 +4516,14 @@ ${
+ 
+     let pasteAndGo = this.document.createXULElement("menuitem");
+     pasteAndGo.id = "paste-and-go";
+-    let label = Services.strings
+-      .createBundle("chrome://browser/locale/browser.properties")
+-      .GetStringFromName("pasteAndGo.label");
+-    pasteAndGo.setAttribute("label", label);
++    let setLabel = () =>
++      pasteAndGo.setAttribute(
++        "label",
++        Services.strings
++          .createBundle("chrome://browser/locale/browser.properties")
++          .GetStringFromName("pasteAndGo.label")
++      );
++    setLabel();
+     pasteAndGo.setAttribute("anonid", "paste-and-go");
+     pasteAndGo.addEventListener("command", () => {
+       this._suppressStartQuery = true;
+@@ -4537,6 +4541,7 @@ ${
+       // Close the results pane when the input field contextual menu is open,
+       // because paste and go doesn't want a result selection.
+       this.view.close();
++      setLabel();
+ 
+       let controller =
+         this.document.commandDispatcher.getControllerForCommand("cmd_paste");
+diff --git a/browser/modules/SitePermissions.sys.mjs b/browser/modules/SitePermissions.sys.mjs
+index 193b8ea259..624dc0c9c3 100644
+--- a/browser/modules/SitePermissions.sys.mjs
++++ b/browser/modules/SitePermissions.sys.mjs
+@@ -4,9 +4,10 @@
+ 
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+-var gStringBundle = Services.strings.createBundle(
+-  "chrome://browser/locale/sitePermissions.properties"
+-);
++const stringBundle = () =>
++  Services.strings.createBundle(
++    "chrome://browser/locale/sitePermissions.properties"
++  );
+ 
+ // Observer for browser-scoped permission changes. Dispatches
+ // PermissionStateChange events on the associated browser element so that
+@@ -718,7 +719,7 @@ export var SitePermissions = {
+       return key;
+     }
+     let labelID = gPermissions.get(id).labelID || id;
+-    return gStringBundle.formatStringFromName(`permission.${labelID}.label`, [
++    return stringBundle().formatStringFromName(`permission.${labelID}.label`, [
+       key,
+     ]);
+   },
+@@ -749,15 +750,15 @@ export var SitePermissions = {
+     switch (state) {
+       case this.UNKNOWN:
+       case this.PROMPT:
+-        return gStringBundle.GetStringFromName("state.multichoice.alwaysAsk");
++        return stringBundle().GetStringFromName("state.multichoice.alwaysAsk");
+       case this.ALLOW:
+-        return gStringBundle.GetStringFromName("state.multichoice.allow");
++        return stringBundle().GetStringFromName("state.multichoice.allow");
+       case this.ALLOW_COOKIES_FOR_SESSION:
+-        return gStringBundle.GetStringFromName(
++        return stringBundle().GetStringFromName(
+           "state.multichoice.allowForSession"
+         );
+       case this.BLOCK:
+-        return gStringBundle.GetStringFromName("state.multichoice.block");
++        return stringBundle().GetStringFromName("state.multichoice.block");
+       default:
+         return null;
+     }
+@@ -779,20 +780,20 @@ export var SitePermissions = {
+   getCurrentStateLabel(state, id, scope = null) {
+     switch (state) {
+       case this.PROMPT:
+-        return gStringBundle.GetStringFromName("state.current.prompt");
++        return stringBundle().GetStringFromName("state.current.prompt");
+       case this.ALLOW:
+         if (
+           scope &&
+           scope != this.SCOPE_PERSISTENT &&
+           scope != this.SCOPE_POLICY
+         ) {
+-          return gStringBundle.GetStringFromName(
++          return stringBundle().GetStringFromName(
+             "state.current.allowedTemporarily"
+           );
+         }
+-        return gStringBundle.GetStringFromName("state.current.allowed");
++        return stringBundle().GetStringFromName("state.current.allowed");
+       case this.ALLOW_COOKIES_FOR_SESSION:
+-        return gStringBundle.GetStringFromName(
++        return stringBundle().GetStringFromName(
+           "state.current.allowedForSession"
+         );
+       case this.BLOCK:
+@@ -802,11 +803,11 @@ export var SitePermissions = {
+           scope != this.SCOPE_POLICY &&
+           scope != this.SCOPE_GLOBAL
+         ) {
+-          return gStringBundle.GetStringFromName(
++          return stringBundle().GetStringFromName(
+             "state.current.blockedTemporarily"
+           );
+         }
+-        return gStringBundle.GetStringFromName("state.current.blocked");
++        return stringBundle().GetStringFromName("state.current.blocked");
+       default:
+         return null;
+     }
+@@ -897,15 +898,15 @@ let gPermissions = {
+       getMultichoiceStateLabel(state) {
+         switch (state) {
+           case SitePermissions.AUTOPLAY_BLOCKED_ALL:
+-            return gStringBundle.GetStringFromName(
++            return stringBundle().GetStringFromName(
+               "state.multichoice.autoplayblockall"
+             );
+           case SitePermissions.BLOCK:
+-            return gStringBundle.GetStringFromName(
++            return stringBundle().GetStringFromName(
+               "state.multichoice.autoplayblock"
+             );
+           case SitePermissions.ALLOW:
+-            return gStringBundle.GetStringFromName(
++            return stringBundle().GetStringFromName(
+               "state.multichoice.autoplayallow"
+             );
+         }

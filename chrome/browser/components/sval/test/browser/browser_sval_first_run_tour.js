@@ -194,7 +194,7 @@ add_task(async function a_new_user_continues_through_every_screen() {
   Assert.equal(doc.activeElement, next, "Next has focus");
   Assert.equal(dots.length, 4, "Sval's welcome, then three frames");
   Assert.ok(
-    !intro.querySelector('[role="progressbar"]'),
+    !intro.querySelector(".sval-fr-progress:not(.sval-fr-language-bar)"),
     "the introduction has its dots, not the bar"
   );
   Assert.equal(dots[0].getAttribute("aria-current"), "step");

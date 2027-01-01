@@ -205,13 +205,10 @@ export class SvalPanelStrip {
     const tabs = htmlElement(this.#window.document, "div");
     tabs.className = "sval-strip-tabs";
     tabs.setAttribute("role", "tablist");
-    tabs.setAttribute("aria-label", text("panel-strip-label"));
     const add = htmlElement(this.#window.document, "button");
     add.className = "sval-strip-add";
     add.dataset.command = "addWorkspace";
     add.setAttribute("tabindex", "-1");
-    add.title = text("panel-strip-new-workspace");
-    add.setAttribute("aria-label", text("panel-strip-new-workspace"));
     // The current Workspace's fill, one for the row, which glides from the
     // Workspace left to the one switched to (`#place`). Before the items,
     // which draw over it.
@@ -241,6 +238,7 @@ export class SvalPanelStrip {
     const hairline = htmlElement(this.#window.document, "div");
     hairline.className = "sval-strip-hairline";
     strip.append(this.#buildLabel(), track, caption, dots, line, hairline);
+    this.label();
 
     tabs.addEventListener("keydown", event => this.#onKeyDown(event));
     strip.addEventListener("click", event => this.#onClick(event));
@@ -285,6 +283,24 @@ export class SvalPanelStrip {
   }
 
   /**
+   * Writes the text of the strip's frame, which {@link render} leaves as
+   * built: the list's name, New Workspace… and the label row's heading.
+   * The panel calls it again when Sval's language changes.
+   */
+  label() {
+    const strip = this.#el;
+    strip
+      .querySelector(".sval-strip-tabs")
+      .setAttribute("aria-label", text("panel-strip-label"));
+    const add = strip.querySelector(".sval-strip-add");
+    add.title = text("panel-strip-new-workspace");
+    add.setAttribute("aria-label", text("panel-strip-new-workspace"));
+    strip.querySelector(".sval-strip-heading").textContent = text(
+      "panel-strip-heading"
+    );
+  }
+
+  /**
    * The row over the strip: the button that folds and unfolds it
    * (`SvalPanelModel.STRIP_FOLDED_PREF`), its name, and the Workspace
    * you're in while the strip is folded.
@@ -296,7 +312,6 @@ export class SvalPanelStrip {
     label.className = "sval-strip-label";
     const heading = htmlElement(this.#window.document, "span");
     heading.className = "sval-strip-heading";
-    heading.textContent = text("panel-strip-heading");
     const peek = htmlElement(this.#window.document, "span");
     peek.className = "sval-strip-peek";
     const tile = htmlElement(this.#window.document, "span");

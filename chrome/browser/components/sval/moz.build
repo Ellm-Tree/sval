@@ -290,6 +290,7 @@ MOZ_SRC_FILES += [
     "SvalSessionPages.sys.mjs",
     "SvalSessionStore.sys.mjs",
     "SvalSettingsRegistry.sys.mjs",
+    "SvalSettingsReload.sys.mjs",
     "SvalSettingsSync.sys.mjs",
     "SvalSharedFolder.sys.mjs",
     "SvalShortcuts.sys.mjs",

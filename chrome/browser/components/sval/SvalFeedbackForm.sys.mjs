@@ -20,7 +20,10 @@
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { iconURL } from "moz-src:///browser/components/sval/SvalIcons.sys.mjs";
 import { SvalPopover } from "moz-src:///browser/components/sval/SvalPopover.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 
 const text = textFrom("sval/feedback.ftl");
 
@@ -207,12 +210,10 @@ class FeedbackForm {
     const box = htmlElement(doc, "sval-dialog", {
       className: "sval-feedback-box",
     });
-    const title = htmlElement(
-      doc,
-      "h2",
-      { className: "sval-feedback-title", attrs: { slot: "title" } },
-      text("feedback-title")
-    );
+    const title = htmlElement(doc, "h2", {
+      className: "sval-feedback-title",
+      attrs: { slot: "title" },
+    });
     title.id = "sval-feedback-title";
     const context = htmlElement(doc, "p", {
       className: "sval-feedback-context",
@@ -223,8 +224,6 @@ class FeedbackForm {
       className: "sval-feedback-message",
       multiline: true,
     });
-    message.placeholder = text("feedback-message-placeholder");
-    message.setAttribute("aria-label", text("feedback-message-label"));
     message.addEventListener("input", () => {
       this.keep();
       this.drawSend();
@@ -233,38 +232,21 @@ class FeedbackForm {
       className: "sval-feedback-email",
     });
     email.type = "email";
-    email.placeholder = text("feedback-email");
-    email.setAttribute("aria-label", text("feedback-email"));
     email.addEventListener("input", () => this.keep());
+    const replyTitle = htmlElement(doc, "p", {
+      className: "sval-feedback-reply-title",
+    });
+    const replyBody = htmlElement(doc, "p", {
+      className: "sval-feedback-reply-body",
+    });
     const reply = htmlElement(
       doc,
       "div",
       { className: "sval-feedback-reply" },
       htmlElement(doc, "span", { className: "sval-feedback-reply-icon" }),
-      htmlElement(
-        doc,
-        "div",
-        {},
-        htmlElement(
-          doc,
-          "p",
-          { className: "sval-feedback-reply-title" },
-          text("feedback-reply-title")
-        ),
-        htmlElement(
-          doc,
-          "p",
-          { className: "sval-feedback-reply-body" },
-          text("feedback-reply-body")
-        )
-      )
+      htmlElement(doc, "div", {}, replyTitle, replyBody)
     );
-    const note = htmlElement(
-      doc,
-      "p",
-      { className: "sval-feedback-note" },
-      text("feedback-privacy-note")
-    );
+    const note = htmlElement(doc, "p", { className: "sval-feedback-note" });
     const left = htmlElement(
       doc,
       "div",
@@ -275,18 +257,14 @@ class FeedbackForm {
       note
     );
 
-    const listTitle = htmlElement(
-      doc,
-      "span",
-      { className: "sval-feedback-list-title" },
-      text("feedback-list-title")
-    );
+    const listTitle = htmlElement(doc, "span", {
+      className: "sval-feedback-list-title",
+    });
     const listMeta = htmlElement(doc, "span", {
       className: "sval-feedback-list-meta",
     });
     const list = htmlElement(doc, "div", { className: "sval-feedback-list" });
     list.setAttribute("role", "list");
-    list.setAttribute("aria-label", text("feedback-list-title"));
     const listing = htmlElement(
       doc,
       "div",
@@ -325,12 +303,9 @@ class FeedbackForm {
     failure.setAttribute("role", "alert");
     failure.hidden = true;
 
-    const thanks = htmlElement(
-      doc,
-      "p",
-      { className: "sval-feedback-thanks" },
-      text("feedback-thanks")
-    );
+    const thanks = htmlElement(doc, "p", {
+      className: "sval-feedback-thanks",
+    });
     const reference = htmlElement(doc, "p", {
       className: "sval-feedback-reference",
     });
@@ -347,7 +322,7 @@ class FeedbackForm {
     const cancel = button(
       doc,
       "sval-feedback-action",
-      text("feedback-cancel"),
+      "",
       () => this.cancel(),
       { ...answer, "data-button": "cancel" }
     );
@@ -358,13 +333,10 @@ class FeedbackForm {
       () => this.send(),
       { ...answer, type: "primary" }
     );
-    const close = button(
-      doc,
-      "sval-feedback-action",
-      text("feedback-close"),
-      () => this.close(),
-      { ...answer, type: "primary" }
-    );
+    const close = button(doc, "sval-feedback-action", "", () => this.close(), {
+      ...answer,
+      type: "primary",
+    });
 
     box.append(title, context, grid, sent, failure, cancel, send, close);
     root.append(box);
@@ -418,6 +390,28 @@ class FeedbackForm {
       send,
       close,
     };
+    // The form is kept for its window, so its fixed words follow Sval's
+    // language; what was typed stays in its fields.
+    const label = () => {
+      title.textContent = text("feedback-title");
+      message.placeholder = text("feedback-message-placeholder");
+      message.setAttribute("aria-label", text("feedback-message-label"));
+      email.placeholder = text("feedback-email");
+      email.setAttribute("aria-label", text("feedback-email"));
+      replyTitle.textContent = text("feedback-reply-title");
+      replyBody.textContent = text("feedback-reply-body");
+      note.textContent = text("feedback-privacy-note");
+      listTitle.textContent = text("feedback-list-title");
+      list.setAttribute("aria-label", text("feedback-list-title"));
+      thanks.textContent = text("feedback-thanks");
+      cancel.textContent = text("feedback-cancel");
+      close.textContent = text("feedback-close");
+    };
+    label();
+    onLanguageChange(this.win, () => {
+      label();
+      this.draw();
+    });
   }
 
   /**

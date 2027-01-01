@@ -124,7 +124,7 @@
   /** The setting of the panel's side, which the panel keeps. */
   const SIDE = "svalPanelPlacement";
   /** The site controls' buttons the Pinned card offers, with their words. */
-  const ADDRESS_PINS = [
+  const addressPins = () => [
     {
       key: "javascript",
       label: text("settings-address-pin-javascript"),
@@ -294,7 +294,7 @@
         set: size => Number(size),
       });
       prefSetting("svalUrlbarDisplay", lazy.DISPLAY_PREF, { type: "string" });
-      for (const { key } of ADDRESS_PINS) {
+      for (const { key } of addressPins()) {
         const pref = lazy.SvalSiteControls.PINS_PREF;
         // The site menu's pin buttons write the same pref.
         Preferences.addSetting({
@@ -638,7 +638,7 @@
             description: text("settings-address-pins-description"),
             searchkeywords: text("settings-address-pins-keywords"),
           },
-          items: ADDRESS_PINS.map(({ key, label, description }) => ({
+          items: addressPins().map(({ key, label, description }) => ({
             id: `svalAddressPin-${key}`,
             controlAttrs: { id: `sval-address-pin-${key}`, label, description },
           })),

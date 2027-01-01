@@ -47,7 +47,10 @@ import {
 import { isPin } from "moz-src:///browser/components/sval/SvalPinTab.sys.mjs";
 import { htmlElement } from "moz-src:///browser/components/sval/SvalDom.sys.mjs";
 import { PageAddress } from "moz-src:///browser/components/sval/SvalPageAddress.sys.mjs";
-import { textFrom } from "moz-src:///browser/components/sval/SvalText.sys.mjs";
+import {
+  onLanguageChange,
+  textFrom,
+} from "moz-src:///browser/components/sval/SvalText.sys.mjs";
 import {
   COPY_CLEAN_ADDRESS_KEY,
   ariaShortcut,
@@ -341,15 +344,12 @@ class QuickPeek {
     const doc = this.win.document;
     const bar = htmlElement(doc, "div", { className: "sval-quick-peek-bar" });
     bar.setAttribute("role", "toolbar");
-    bar.setAttribute("aria-label", text("quick-peek-bar"));
 
     this.address = new PageAddress(this.win, () => this.tab.linkedBrowser);
 
     const copy = htmlElement(doc, "button", {
       className: "sval-quick-peek-copy",
     });
-    copy.setAttribute("aria-label", text("quick-peek-copy-address"));
-    copy.title = text("quick-peek-copy-address");
     copy.append(
       htmlElement(doc, "span", { className: "sval-quick-peek-copy-icon" })
     );
@@ -358,8 +358,6 @@ class QuickPeek {
     const clean = htmlElement(doc, "button", {
       className: "sval-quick-peek-clean",
     });
-    clean.setAttribute("aria-label", lazy.cleanAddressName());
-    describeKey(clean, COPY_CLEAN_ADDRESS_KEY, lazy.cleanAddressName());
     clean.append(
       htmlElement(doc, "span", { className: "sval-quick-peek-clean-icon" })
     );
@@ -370,25 +368,20 @@ class QuickPeek {
     const split = htmlElement(doc, "button", {
       className: "sval-quick-peek-split",
     });
+    const splitWords = doc.createTextNode("");
     split.append(
       htmlElement(doc, "span", { className: "sval-quick-peek-split-icon" }),
-      text("quick-peek-open-in-split")
+      splitWords
     );
     split.addEventListener("click", () => this.keep({ split: true }));
 
     const asTab = htmlElement(doc, "button", {
       className: "sval-quick-peek-tab",
     });
-    asTab.textContent = text("quick-peek-open-as-tab");
-    describeOpenKey(asTab, text("quick-peek-open-as-tab"));
     asTab.addEventListener("click", () => this.keep({ split: false }));
 
     const close = htmlElement(doc, "button", {
       className: "sval-quick-peek-close",
-    });
-    close.setAttribute("aria-label", text("quick-peek-close"));
-    close.title = text("quick-peek-close-tooltip", {
-      key: keycap("VK_ESCAPE"),
     });
     close.setAttribute(
       "aria-keyshortcuts",
@@ -403,17 +396,42 @@ class QuickPeek {
     loading.classList.add("sval-quick-peek-loading");
 
     bar.append(this.address.element, copy, clean, split, asTab, close, loading);
-    if (this.from) {
-      // A label, not a button: the pin stays selected under the dim.
-      const chip = htmlElement(doc, "span", {
-        className: "sval-quick-peek-from",
+    // A label, not a button: the pin stays selected under the dim.
+    const chip = this.from
+      ? htmlElement(doc, "span", { className: "sval-quick-peek-from" })
+      : null;
+    const icon = htmlElement(doc, "img", {
+      className: "sval-quick-peek-from-icon",
+    });
+    icon.setAttribute("alt", "");
+    if (this.from?.icon) {
+      icon.setAttribute("src", this.from.icon);
+    }
+    const name = htmlElement(
+      doc,
+      "span",
+      { className: "sval-quick-peek-from-name" },
+      this.from?.name ?? ""
+    );
+    if (chip) {
+      bar.prepend(chip);
+    }
+    // The bar's words, which it shows for as long as the Quick Peek is open.
+    const label = () => {
+      bar.setAttribute("aria-label", text("quick-peek-bar"));
+      copy.setAttribute("aria-label", text("quick-peek-copy-address"));
+      copy.title = text("quick-peek-copy-address");
+      clean.setAttribute("aria-label", lazy.cleanAddressName());
+      describeKey(clean, COPY_CLEAN_ADDRESS_KEY, lazy.cleanAddressName());
+      splitWords.data = text("quick-peek-open-in-split");
+      asTab.textContent = text("quick-peek-open-as-tab");
+      describeOpenKey(asTab, text("quick-peek-open-as-tab"));
+      close.setAttribute("aria-label", text("quick-peek-close"));
+      close.title = text("quick-peek-close-tooltip", {
+        key: keycap("VK_ESCAPE"),
       });
-      const icon = htmlElement(doc, "img", {
-        className: "sval-quick-peek-from-icon",
-      });
-      icon.setAttribute("alt", "");
-      if (this.from.icon) {
-        icon.setAttribute("src", this.from.icon);
+      if (!chip) {
+        return;
       }
       // One message, cut where its `$name` stands. Fluent may wrap a value
       // in the marks that isolate its direction (U+2068, U+2069), which go
@@ -430,15 +448,17 @@ class QuickPeek {
               words
             )
           : null;
-      const name = htmlElement(
-        doc,
-        "span",
-        { className: "sval-quick-peek-from-name" },
-        this.from.name
+      chip.replaceChildren(
+        ...[icon, word(before), name, word(after)].filter(Boolean)
       );
-      chip.append(...[icon, word(before), name, word(after)].filter(Boolean));
-      bar.prepend(chip);
-    }
+    };
+    label();
+    onLanguageChange(this, () => {
+      label();
+      if (this.bar === bar) {
+        this.updateSplit(split);
+      }
+    });
     return bar;
   }
 

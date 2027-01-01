@@ -178,12 +178,14 @@ export function installFailureText(name, offline) {
  * @param {object} manager One of {@link MANAGERS}.
  */
 function noticeFailed(manager) {
+  // The cause is the one at the failure, whenever the notice is drawn.
+  const { offline } = Services.io;
   showNotice(
     NOTICE_KEY,
-    installFailureText(manager.name, Services.io.offline),
+    () => installFailureText(manager.name, offline),
     [
       {
-        label: text("extensions-password-manager-try-again"),
+        label: () => text("extensions-password-manager-try-again"),
         run: () =>
           SvalPasswordManager.reconcile().catch(err => {
             SvalLog.warn(

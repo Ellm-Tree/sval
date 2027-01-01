@@ -267,6 +267,37 @@ body {
   margin-block-start: auto;
 }
 
+/* The language button, 16px inside the card's top corner at the inline
+ * end, over the welcome's night sky. The bar that fills as a language
+ * downloads is as wide as the button, and the line that says one could not
+ * be had stands on the sheet's glass so it reads over the stars. */
+.sval-fr-intro {
+  position: relative;
+}
+
+.sval-fr-language {
+  position: absolute;
+  inset-block-start: calc(16px - var(--sval-fr-pad-top));
+  inset-inline-end: calc(16px - var(--sval-fr-pad-inline));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 320px;
+}
+
+.sval-fr-language-bar {
+  align-self: stretch;
+}
+
+.sval-fr-language-failed {
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--surface-glass);
+  text-align: end;
+}
+
 .sval-fr-dots {
   display: flex;
   align-items: center;

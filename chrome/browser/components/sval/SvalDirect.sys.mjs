@@ -933,20 +933,20 @@ export class SvalDirectSync {
   #showOffer() {
     lazy.showNotice(
       OFFER_NOTICE,
-      text("settings-sync-direct-offer-body"),
+      () => text("settings-sync-direct-offer-body"),
       [
         {
-          label: text("settings-sync-direct-offer-turn-on"),
+          label: () => text("settings-sync-direct-offer-turn-on"),
           run: () => SvalDirect.answer(true),
         },
         {
-          label: text("settings-sync-direct-offer-not-now"),
+          label: () => text("settings-sync-direct-offer-not-now"),
           run: () => SvalDirect.answer(false),
         },
       ],
       {
         place: "toolbar",
-        title: text("settings-sync-direct-offer-title"),
+        title: () => text("settings-sync-direct-offer-title"),
         icon: "crosslink",
       }
     );

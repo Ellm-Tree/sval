@@ -20,7 +20,7 @@ diff --git a/browser/base/content/navigator-toolbox.inc.xhtml b/browser/base/con
 index c07d6c2c68..6b836d2d6e 100644
 --- a/browser/base/content/navigator-toolbox.inc.xhtml
 +++ b/browser/base/content/navigator-toolbox.inc.xhtml
-@@ -96,9 +96,251 @@
+@@ -96,9 +96,250 @@
  
    </toolbar>
  
@@ -269,7 +269,6 @@ index c07d6c2c68..6b836d2d6e 100644
    <toolbar id="nav-bar"
             class="browser-toolbar chromeclass-location"
 -           data-l10n-id="navbar-accessible"
-+           aria-label="Pinned extensions"
             fullscreentoolbar="true" mode="icons" customizable="true"
             customizationtarget="nav-bar-customization-target"
             overflowable="true"
