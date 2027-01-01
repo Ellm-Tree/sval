@@ -347,12 +347,14 @@ final class LocalServer: @unchecked Sendable {
             let request = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
             let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
             let name = path.split(separator: "/").last.map(String.init) ?? "index"
+            let agent = request.split(separator: "\r\n").first { $0.lowercased().hasPrefix("user-agent: ") }?
+                .dropFirst("user-agent: ".count) ?? ""
             // Tall, so the page has somewhere to scroll. A name ending in
             // ".pdf" is a one-page PDF, a page that runs no script, and one
             // ending in ".bin" a file WebKit can't show.
             let isPDF = name.hasSuffix(".pdf")
             let body = isPDF ? pdf : "<!doctype html><meta name=viewport content='width=device-width'><title>\(name)</title>"
-                + "<body style='height:4000px'><p>\(name)</p></body>"
+                + "<body style='height:4000px'><p>\(name)</p><p id=agent>\(agent)</p></body>"
                 + (name.hasPrefix("busy") ? busyScript : "")
             let type = isPDF ? "application/pdf"
                 : name.hasSuffix(".bin") ? "application/octet-stream" : "text/html; charset=utf-8"

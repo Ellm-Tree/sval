@@ -19,6 +19,9 @@ struct SiteMenuView: View {
 
     /// The page's zoom as the zoom row last set or found it.
     @State private var zoom: Double = 1
+    /// Whether the site is asked for its desktop version, as the switch last
+    /// set or found it.
+    @State private var desktopSite = false
     @State private var rulesShown = false
     /// How many elements each hiding rule matches on the page, by line.
     @State private var ruleCounts: [String: Int?] = [:]
@@ -110,6 +113,9 @@ struct SiteMenuView: View {
                     SheetSection("Zoom") {
                         zoomRow
                     }
+                    if DesktopSite.offered {
+                        SheetSection { desktopRow(host) }
+                    }
                 }
         }
         .listSectionSpacing(.compact)
@@ -154,6 +160,18 @@ struct SiteMenuView: View {
         .font(.system(.body, weight: .medium))
         .foregroundStyle(theme.text)
         .onAppear { zoom = model.browser.currentZoom }
+    }
+
+    private func desktopRow(_ host: String) -> some View {
+        Toggle(isOn: Binding(get: { desktopSite }, set: { on in
+            desktopSite = on
+            model.browser.setDesktopSite(on, for: host)
+        })) {
+            pageLabel(icon: "desktopcomputer", title: "Desktop Site",
+                      detail: "Asks for the desktop version of this site.", chevron: false)
+        }
+        .tint(theme.action)
+        .onAppear { desktopSite = DesktopSite.isOn(for: host, isPrivate: inPrivate) }
     }
 
     private func setZoom(_ level: Double) {

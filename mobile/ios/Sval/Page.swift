@@ -690,6 +690,7 @@ final class Page: NSObject, WKNavigationDelegate {
         guard navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url,
               let host = url.host(), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               let choice = owner?.mediaChoice(for: host, on: self) else {
+            if desktopSite { preferences.preferredContentMode = .desktop }
             decisionHandler(allowing, preferences)
             return
         }
@@ -713,6 +714,8 @@ final class Page: NSObject, WKNavigationDelegate {
             guardDocuments(guarding)
             loadPending = true
         }
+        askForDesktop(DesktopSite.isOn(for: host, isPrivate: isPrivate))
+        if desktopSite { preferences.preferredContentMode = .desktop }
         decisionHandler(allowing, preferences)
     }
 
@@ -1332,6 +1335,27 @@ final class Page: NSObject, WKNavigationDelegate {
             view.reload()
         } else if let fallback {
             load(fallback)
+        }
+    }
+
+    /// Whether the documents the page loads from here ask for the desktop
+    /// version of their site.
+    private var desktopSite = false
+    private let desktopViewport = DesktopSite.viewportScript()
+
+    /// Has the documents the page loads from here ask for their site's
+    /// desktop version, or its usual one.
+    private func askForDesktop(_ on: Bool) {
+        guard on != desktopSite else { return }
+        desktopSite = on
+        view.customUserAgent = on ? DesktopSite.userAgent : nil
+        let controller = view.configuration.userContentController
+        if on {
+            controller.addUserScript(desktopViewport)
+        } else {
+            let others = controller.userScripts.filter { $0 !== desktopViewport }
+            controller.removeAllUserScripts()
+            others.forEach(controller.addUserScript)
         }
     }
 

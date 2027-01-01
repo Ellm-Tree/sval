@@ -191,6 +191,7 @@ final class Browser {
         stores.endPrivateSession()
         CertificateExceptions.shared.forget { $0 == .privateSession }
         PageZoom.endSession()
+        DesktopSite.endSession()
         let wasPrivate = currentTabId.map(ids.contains) ?? false || workspaceId.map(ids.contains) ?? false
         if wasPrivate {
             // Read first: showing no Workspace clears it.
@@ -1436,6 +1437,13 @@ final class Browser {
         guard let view = currentPage(), let host = view.url?.host() else { return }
         view.pageZoom = level
         PageZoom.set(level, for: host, isPrivate: privateInFront)
+    }
+
+    /// Asks for the desktop version of the front page's site from here on,
+    /// or its usual one, and loads the page again to take it.
+    func setDesktopSite(_ on: Bool, for host: String) {
+        DesktopSite.set(on, for: host, isPrivate: privateInFront)
+        reload()
     }
 
     /// Loads the page in front again.
