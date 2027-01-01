@@ -1,0 +1,230 @@
+Sval: renew the HTTPS test server's certificate authority
+
+Mozilla's Node HTTPS test server signs a certificate for each host a test
+asks for with the "HTTP2 Test CA" (CertGenCode.generate in
+NodeServer.sys.mjs). That authority and the server's own certificate were
+valid from 2017-01-01 to 2027-01-01, so from that day every page a test
+loads from the server fails its certificate check. Both are generated again
+by pycert.py from their specs, with the same key and a validity that ends
+2037-01-01. The HTTP/3 test server reads the same certificate and its key
+from the NSS database in netwerk/test/http3serverDB, which is made again
+with certutil and pk12util from the generated certificate.
+
+diff --git a/netwerk/test/http3serverDB/cert9.db b/netwerk/test/http3serverDB/cert9.db
+index 173c4fff61e998ca99a2a22a222aedc028823def..4c7a264a889117743ef66ca000a776156282ae8c 100644
+GIT binary patch
+delta 998
+zcmZvZdq`7J9LMjSt7*%bXjWoPGb<n1x#!-UZ9Scjni-Zwe<=1xPP2@{Mh_>Oo0TT(
+zrJgLZs4R-g1?id?Vh_kiZ_Lu7Fe?ZXDkzbdHS7H9&+Z>z&V&2;eEA)RL*;O&s`J9?
+z9t7Hda1$+vD_vyou>7zzTg(>JRNh+R_LVC6Ne30YVwzgb*KMF7)*@b_rPfTD&O|$`
+zCuLYqb8Kt<wL(JVMnQ||W!sW%68iIDLHu)sF@j{*7-Pu4=Mt<nkOWc-Spc~SawB9O
+zqzN*gr3RQ9U~1?)Tale0wjqcK2x0<)n1CQAAczSFVgiD6ka|caAczSFVgiDgfFM?a
+zAXb71OhyFY3&0nEBLGJLj$Htd03ZQC0)PYn2>^mg5DXxg1i?@gLs1MxF%-ohz<|b}
+z!NAAB$H2$H$H2#nK_Eg?5d<PM6+s|^Km>sZ0+9)H?3EA_sIlyLxFiy$GZkn=Nz}66
+z{w*ciU)DqK*$oOy16Rgb8k)-MEFo37vhq}Us7jT<afcRip~*UquJk6-J>I1?)kZl^
+z3DVJ<-k8uR|50~EOB~sMB<j=gr|!#zL#rC;H?M&g-O^YyZ=XFH9DkvGFy1)-a6@PA
+z<B_P8-htYxksWuW^X9L~X{XPB+50eSz0=hl(7z&k%d5duewxw~)Y`shu-{$Z{^Gmg
+zXW?k(H&<0s@s-{MiSk{?9^9JTR5t7I`*iR4i<swE-x!wn$%bOvuJvUPNBZVnOv@YD
+ztgoMu@nvfY*WGg4?tGowx4mTGhM#U+;nADV^sRB$hIU(5$1V$R+i8v~!o8Owf{Q<P
+zpC}C8O+0ku{v6Xu|GDw|w93y<-gX(*J+p3d9y@j5TzW}H(v`Cp8~Z)cIokv3UDI9a
+z&Z8fmDR<kh|N1n4_^#A7<y36oxO#Y0AKnwOpH{pv4irQ-PIy_taa`?KM40UVqe>c^
+zNp-$3xs5MRrCGkIG~X9ZD}Bi|)oNPejb(!-?ngd}=eZmFcY7ckyiDOI4`3IS4!+VM
+F`wb=jS}y<q
+
+delta 562
+zcmZo@;A?2$n~)@CqQG1KgMqE;A43gi{n6@U)eY4SRsS|NuCLfQ;X31HgGz2ju69dC
+zc5!)m#y-c%u2or+H&=O2X0Dz#d49Fu<e$}+lNZ;dO?IoBJo#7MDH$DwL<<8jFa$D_
+zQ%#LcjLj^8OhY5f$w%rP*{iG=>U^uLAQsd!%614aRj`Qg@#!%1STTq=Suh}go5{pR
+z#mV#jX-=FV!ovH`BW!ZcFI5pvle^mGlNNs9d6itiq$l~XRsCb)<fXqH8I3kS|Fwy+
+z-Y-f>_1vV75|vp#ZH@~opU=|f(0<&tC}L96lly<RKh9hu``$$DvazA<<r~wS<XvL-
+z@bnz9k@uc?@Oj+iZ0*z1!sn%Bee|+sco%N|DP8Y%+0;jX&#-;Ju}Z`HDLO85b<H_M
+z=2b5Wyp_82txe`OflUrpikcf6gEN0N34FczcYpnq3E4uEo_c#cV&DqvP~*5?|9j3J
+z?Td%v{z@A*b9I!jnzeAhh$i>Pm~z`B2Q!us&c%&hH&oxI`u_Nn)^p}+lGevB<{qk-
+zRo0tvmHxSY+Ow;-KWgo}v-|VgW^YuPG5>8AkNtVhr8jEM9+XblTN(4`p~IOK>$9q2
+z|L`goRo(Bq&sM$_6oS(q{AZLA#U5Da{u*-_FoHu}Xfn?~!^w9496{k5y7}}!6UHr!
+XpX+%+q0Pk3%)$v0Zfjs{YhVHZlQQXt
+
+diff --git a/netwerk/test/http3serverDB/key4.db b/netwerk/test/http3serverDB/key4.db
+index a06bec36842ad6c3a7ae06a65449e04f51f0193a..dd1a730409eab7d6ee27270d3ac7bcaacf4cc64a 100644
+GIT binary patch
+delta 3960
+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
+
+delta 2133
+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
+
+diff --git a/netwerk/test/unit/http2-ca.pem b/netwerk/test/unit/http2-ca.pem
+index ef5a801720..cd8b9c7071 100644
+--- a/netwerk/test/unit/http2-ca.pem
++++ b/netwerk/test/unit/http2-ca.pem
+@@ -1,18 +1,18 @@
+ -----BEGIN CERTIFICATE-----
+-MIIC1DCCAbygAwIBAgIURZvN7yVqFNwThGHASoy1OlOGvOMwDQYJKoZIhvcNAQEL
++MIIC1DCCAbygAwIBAgIUf3PRU3+z003tHt0EEgQJdMkcAtYwDQYJKoZIhvcNAQEL
+ BQAwGTEXMBUGA1UEAwwOIEhUVFAyIFRlc3QgQ0EwIhgPMjAxNzAxMDEwMDAwMDBa
+-GA8yMDI3MDEwMTAwMDAwMFowGTEXMBUGA1UEAwwOIEhUVFAyIFRlc3QgQ0EwggEi
++GA8yMDM3MDEwMTAwMDAwMFowGTEXMBUGA1UEAwwOIEhUVFAyIFRlc3QgQ0EwggEi
+ MA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC6iFGoRI4W1kH9braIBjYQPTwT
+ 2erkNUq07PVoV2wke8HHJajg2B+9sZwGm24ahvJr4q9adWtqZHEIeqVap0WH9xzV
+ JJwCfs1D/B5p0DggKZOrIMNJ5Nu5TMJrbA7tFYIP8X6taRqx0wI6iypB7qdw4A8N
+ jf1mCyuwJJKkfbmIYXmQsVeQPdI7xeC4SB+oN9OIQ+8nFthVt2Zaqn4CkC86exCA
+ BiTMHGyXrZZhW7filhLAdTGjDJHdtMr3/K0dJdMJ77kXDqdo4bN7LyJvaeO0ipVh
+ He4m1iWdq5EITjbLHCQELL8Wiy/l8Y+ZFzG4s/5JI/pyUcQx1QOs2hgKNe2NAgMB
+-AAGjEDAOMAwGA1UdEwQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBADyDiQnKjsvR
+-NrOk0aqgJ8XgK/IgJXFLbAVivjBLwnJGEkwxrFtC14mpTrPuXw9AybhroMjinq4Y
+-cNYTFuTE34k0fZEU8d60J/Tpfd1i0EB8+oUPuqOn+N29/LeHPAnkDJdOZye3w0U+
+-StAI79WqUYQaKIG7qLnt60dQwBte12uvbuPaB3mREIfDXOKcjLBdZHL1waWjtzUX
+-z2E91VIdpvJGfEfXC3fIe1uO9Jh/E9NVWci84+njkNsl+OyBfOJ8T+pV3SHfWedp
+-Zbjwh6UTukIuc3mW0rS/qZOa2w3HQaO53BMbluo0w1+cscOepsATld2HHvSiHB+0
+-K8SWFRHdBOU=
++AAGjEDAOMAwGA1UdEwQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBACz5mnlzSlWF
++lEhYNnFOa0pS0izQPvPdpyJhajJlOacRpcUU5s0+d3aeo9aIBC1zxEIx1gAOI8Wj
++AtTBl60fDt2CSQenQAmmptzttMmXOJUT2NmTlvY7asGb/GilROODHn5nNxLVIFvh
++zswA1/SJa3yjnwMvO0Sikr+H2cwTUR/IzwMltAmKtVJpXuUh4fT0kjvn0dTO55Q9
++kTbYLmbrwFRTIIn/qA7dNqOQ2wB2jeQ1YAivmpSAmXLCeX6KyZvSx5THzP3LQV0R
++t7SdjcuoTqWTiRjnHbuWZYvtHQjVxQQS4zEz6RGM+DBNPljeV0muFGaWZV+SvR5t
++dbjkQEnECkA=
+ -----END CERTIFICATE-----
+diff --git a/netwerk/test/unit/http2-ca.pem.certspec b/netwerk/test/unit/http2-ca.pem.certspec
+index 46f62e3fbc..91f5c3156b 100644
+--- a/netwerk/test/unit/http2-ca.pem.certspec
++++ b/netwerk/test/unit/http2-ca.pem.certspec
+@@ -1,4 +1,4 @@
+ issuer: HTTP2 Test CA
+ subject: HTTP2 Test CA
+-validity:20170101-20270101
++validity:20170101-20370101
+ extension:basicConstraints:cA,
+diff --git a/testing/xpcshell/moz-http2/http2-cert.pem b/testing/xpcshell/moz-http2/http2-cert.pem
+index 1f89de1a45..b68936bbe8 100644
+--- a/testing/xpcshell/moz-http2/http2-cert.pem
++++ b/testing/xpcshell/moz-http2/http2-cert.pem
+@@ -1,7 +1,7 @@
+ -----BEGIN CERTIFICATE-----
+-MIIDEzCCAfugAwIBAgIUCTTdK3eSofAM6mNwAi4Z4YUn8WEwDQYJKoZIhvcNAQEL
++MIIDEzCCAfugAwIBAgIUIQj2s4W2KjaEjiHpls+zqGfoTKswDQYJKoZIhvcNAQEL
+ BQAwGTEXMBUGA1UEAwwOIEhUVFAyIFRlc3QgQ0EwIhgPMjAxNzAxMDEwMDAwMDBa
+-GA8yMDI3MDEwMTAwMDAwMFowGzEZMBcGA1UEAwwQIEhUVFAyIFRlc3QgQ2VydDCC
++GA8yMDM3MDEwMTAwMDAwMFowGzEZMBcGA1UEAwwQIEhUVFAyIFRlc3QgQ2VydDCC
+ ASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALqIUahEjhbWQf1utogGNhA9
+ PBPZ6uQ1SrTs9WhXbCR7wcclqODYH72xnAabbhqG8mvir1p1a2pkcQh6pVqnRYf3
+ HNUknAJ+zUP8HmnQOCApk6sgw0nk27lMwmtsDu0Vgg/xfq1pGrHTAjqLKkHup3Dg
+@@ -10,10 +10,10 @@ EIAGJMwcbJetlmFbt+KWEsB1MaMMkd20yvf8rR0l0wnvuRcOp2jhs3svIm9p47SK
+ lWEd7ibWJZ2rkQhONsscJAQsvxaLL+Xxj5kXMbiz/kkj+nJRxDHVA6zaGAo17Y0C
+ AwEAAaNNMEswSQYDVR0RBEIwQIIJbG9jYWxob3N0gg9mb28uZXhhbXBsZS5jb22C
+ EGFsdDEuZXhhbXBsZS5jb22CEGFsdDIuZXhhbXBsZS5jb20wDQYJKoZIhvcNAQEL
+-BQADggEBAE5aEiXOkvEYeWpMhkGheeeaKwgr44qiWJKC5N/8t+NprB3vNCbTMzE9
+-09iWQh9EXbwMjMQ8H0uZwedek2sryxsTzxsdTC5qmEtxs/kbf0rTNUwQDjGHvzMk
+-gO+ULESdLTcIFJ57olHaZaXtPGm2ELJAOiEpsYFTafmCEPXZ/b+UkGsSkuVLSOIA
+-ClaIJgjff/ucvCvRwl79GzGDCoh3qpqhvxQpC/Fcdz1iQDYEVAmjgUrYJe1lTfj8
+-ZozM1WIq8fQ3SCXTJK82CnX818tJio2PWq3uzb9vhpuxJJif7WoMP88Jpdh8zcEb
+-YL15XPzhQMyor2p6XfwNI3J6347fd7U=
++BQADggEBACL2ESujveArSCiNocZczfQhQ9Pekoj0ccA0onLvQkWcou6Cy1FViqzI
++CddHWWnZ4EQBFwu1D7i9d+DXs5q91fNB/Gf2TvKsiEBwqdMvLgR1lMq+DLF+Ho3i
++Sfr/1SXUqtxBRtYC6Cm7rdZZ6iD+J6VFYvRoOZoZS+5rQwDItr+K21zWbnjetAM4
++/we1OXKe1lCKkhTIfE8pPxq7dHIqajLTphwRcObIl2cRdja1k/TJJGOZCCYrgzcL
++7c7fx0FT0nxmipSbh6BJeEtAqZ+lq9e1I1puCZqsGKwfxo/j0gt2fbD96SjqwTTH
++EJspDf8f6vY5GtEchJOF3EjeZSCr2IU=
+ -----END CERTIFICATE-----
+diff --git a/testing/xpcshell/moz-http2/http2-cert.pem.certspec b/testing/xpcshell/moz-http2/http2-cert.pem.certspec
+index 69b3bc83e6..deb250ac69 100644
+--- a/testing/xpcshell/moz-http2/http2-cert.pem.certspec
++++ b/testing/xpcshell/moz-http2/http2-cert.pem.certspec
+@@ -1,4 +1,4 @@
+ issuer: HTTP2 Test CA
+ subject: HTTP2 Test Cert
+-validity:20170101-20270101
++validity:20170101-20370101
+ extension:subjectAlternativeName:localhost,foo.example.com,alt1.example.com,alt2.example.com

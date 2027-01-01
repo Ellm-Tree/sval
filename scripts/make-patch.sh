@@ -81,7 +81,8 @@ fi
   if [[ -n "$header" ]]; then
     printf '%s\n\n' "$header"
   fi
-  git diff --diff-filter=d ${DIFF_ARGS[@]+"${DIFF_ARGS[@]}"}
+  # --binary, so a changed binary file is in the patch as `git apply` reads it.
+  git diff --binary --diff-filter=d ${DIFF_ARGS[@]+"${DIFF_ARGS[@]}"}
 } > "$OUT"
 echo "==> Wrote $OUT"
 if [[ -z "$header" ]]; then

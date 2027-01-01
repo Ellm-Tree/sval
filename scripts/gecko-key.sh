@@ -39,7 +39,10 @@
 # only when every file it touches is JS, CSS, markup, Fluent, a .properties
 # file or an image, which artifact builds package themselves, or the data and
 # build scripts of Mozilla's webcompat add-on, which generate its JS and CSS
-# alone. The add-on's components.conf is native. Anything else, a moz.build, a .configure file, a
+# alone, or a certificate of the Node test server and its spec, which only test
+# manifests list (netwerk/test/moz.build, testing/mochitest/moz.build), or the
+# HTTP/3 test server's certificate database, which the test runner hands
+# that server by path (testing/xpcshell/runxpcshelltests.py). The add-on's components.conf is native. Anything else, a moz.build, a .configure file, a
 # Makefile.in, the package manifest, counts as native, and so does any file
 # under js/src/: SpiderMonkey compiles its self-hosted JS into libxul
 # (selfhosted_inputs in js/src/builtin/moz.build).
@@ -94,7 +97,7 @@ blob() {
   fi
 }
 
-frontend='\.(js|mjs|css|ftl|xhtml|html|properties|svg|png)$|^browser/extensions/webcompat/.*\.(json|toml|py|mozbuild)$'
+frontend='\.(js|mjs|css|ftl|xhtml|html|properties|svg|png)$|^browser/extensions/webcompat/.*\.(json|toml|py|mozbuild)$|^(netwerk/test/unit|testing/xpcshell/moz-http2)/[^/]*\.pem(\.certspec)?$|^netwerk/test/http3serverDB/[^/]*\.db$'
 
 native_source='\.(c|cc|cpp|cxx|h|hh|hpp|mm|m|rs|idl|webidl|ipdl|ipdlh|S|s|asm|der|inc|dll)$|\.exe\.manifest$|(^|/)(components\.conf|Cargo\.toml|Cargo\.lock|build\.rs)$'
 

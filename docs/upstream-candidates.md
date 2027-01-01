@@ -2007,6 +2007,25 @@ Each entry gives:
 - **Upstream**: set the attribute for a custom widget's node too, with a test
   in `browser_914138_widget_API_overflowable_toolbar.js`.
 
+### The HTTPS test server's certificate authority expired on 2027-01-01
+
+- **Patch**: `renew-test-certificates.patch`.
+- **Mozilla bug**: none searched for or filed yet.
+- **Defect**: `netwerk/test/unit/http2-ca.pem` and
+  `testing/xpcshell/moz-http2/http2-cert.pem` have the validity
+  `20170101-20270101` in their specs. `CertGenCode.generate` in
+  `NodeServer.sys.mjs` signs each test's certificate with that authority, so
+  every load from `NodeHTTPSServer` fails its certificate check from
+  2027-01-01 on.
+- **Evidence**: `browser_sval_long_host.js` and
+  `browser_sval_kagi_response.js` time out waiting for their pages from that
+  day, on every platform.
+  `test_ext_proxy_http3.js` fails too: the HTTP/3 test server reads the same
+  expired certificate from `netwerk/test/http3serverDB`.
+- **Upstream**: the patch sets both specs to `20170101-20370101` and
+  generates the certificates again with `pycert.py`, then makes
+  `http3serverDB` again from the new certificate and its key.
+
 ## Diagnosed, not fixed
 
 ### AsyncTabSwitcher throws while the selected browser is between processes
