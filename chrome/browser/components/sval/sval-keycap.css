@@ -25,8 +25,8 @@ menupopup > :is(menu, menuitem)[acceltext] > .menu-accel {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  height: 20px;
-  min-width: 20px;
+  height: calc(20px * var(--sval-text-scale, 1));
+  min-width: calc(20px * var(--sval-text-scale, 1));
   padding: 0 5px;
   border: 1px solid var(--sval-keycap-ring, var(--sval-launcher-cap-ring));
   border-radius: 6px;

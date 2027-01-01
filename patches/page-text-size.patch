@@ -1,0 +1,31 @@
+Sval: the browser's own pages take Sval's text size
+
+ZoomManager sets a page's text zoom to 1 each time it applies the page's
+zoom, as it does on every navigation. It sets the size chosen in Settings
+instead when the page is one of the browser's own, such as Settings or
+Home, and 1 on a website (SvalTextSize.ofPage).
+
+diff --git a/toolkit/content/viewZoomOverlay.js b/toolkit/content/viewZoomOverlay.js
+index b1780473bd..3ff14d2253 100644
+--- a/toolkit/content/viewZoomOverlay.js
++++ b/toolkit/content/viewZoomOverlay.js
+@@ -9,6 +9,10 @@
+  * or use the methods that accept a browser to be modified.
+  */
+ 
++var { SvalTextSize } = ChromeUtils.importESModule(
++  "moz-src:///browser/components/sval/SvalTextSize.sys.mjs"
++);
++
+ var ZoomManager = {
+   set useFullZoom(aVal) {
+     Services.prefs.setBoolPref("browser.zoom.full", aVal);
+@@ -47,7 +51,7 @@ var ZoomManager = {
+     }
+ 
+     if (this.useFullZoomForBrowser(aBrowser)) {
+-      aBrowser.textZoom = 1;
++      aBrowser.textZoom = SvalTextSize.ofPage(aBrowser);
+       aBrowser.fullZoom = aVal;
+     } else {
+       aBrowser.textZoom = aVal;

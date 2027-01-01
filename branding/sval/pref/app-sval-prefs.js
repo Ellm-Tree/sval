@@ -629,6 +629,10 @@ pref("browser.sval.panel.stripNames", "all");
 pref("browser.sval.panel.stripNamesAt", "below");
 pref("browser.sval.panel.stripWheel", "slide");
 pref("browser.sval.panel.stripFolded", false);
+// The size of Sval's own text, as a percentage of its usual size
+// (SvalTextSize): 100, 110, 125 or 150. This device's own, since the size
+// that reads well depends on its screen.
+pref("browser.sval.textSize", 100);
 // A link from another app opens in a Peek of its own, in no
 // workspace (link routing spec §4), which goes to the Archive once it has
 // gone this many minutes without focus (archive controls spec §7): one of

@@ -340,7 +340,7 @@
    every window). It is taller than the line, and its margin keeps the row's
    text where a row with no chip has it, clear of the progress bar. */
 .sval-download-line > .sval-chip {
-  height: 18px;
+  height: calc(18px * var(--sval-text-scale, 1));
   max-width: 160px;
   margin-top: -2px;
   font-size: 11px;

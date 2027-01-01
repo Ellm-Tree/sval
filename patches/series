@@ -786,3 +786,4 @@ webcompat-tests-on-svals-blocking.patch
 popup-near-its-opener.patch
 language-packs-from-sval.patch
 renew-test-certificates.patch
+page-text-size.patch

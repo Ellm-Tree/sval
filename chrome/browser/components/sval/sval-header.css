@@ -628,6 +628,13 @@
   font-size: 14px;
 }
 
+/* Most of an address is lowercase, which sits below the middle of its line,
+   and the larger the text the further below. Larger text moves up by what
+   it gains, so the address keeps level with the icons beside it. */
+:is(.urlbar-input, .sval-urlbar-host, .sval-urlbar-tail, #sval-launcher-address) {
+  translate: 0 calc(-3px * (var(--sval-text-scale, 1) - 1));
+}
+
 /* The loading line (`SvalLoadLine`), inside the pill's foot between its
    rounded ends: the row's one pill, or the address's own in the panel. */
 #sval-header-pill {
@@ -1711,7 +1718,7 @@ button.sval-notice-row {
 
 .sval-request-iso-pill {
   flex: none;
-  height: 20px;
+  height: calc(20px * var(--sval-text-scale, 1));
   padding: 0 8px;
   border-radius: 999px;
   background-color: var(--sval-accent);
@@ -1821,8 +1828,8 @@ button.sval-notice-row {
   top: calc(50% - var(--uei-icon-size) / 2 - 4px);
   inset-inline-start: calc(var(--panel-menuitem-padding-inline) + var(--uei-icon-size) - 8px);
   box-sizing: border-box;
-  min-width: 13px;
-  height: 13px;
+  min-width: calc(13px * var(--sval-text-scale, 1));
+  height: calc(13px * var(--sval-text-scale, 1));
   padding-inline: 3px;
   border-radius: 999px;
   font-size: 9px;
@@ -2670,7 +2677,7 @@ split-view-footer {
   > .split-view-security-warning {
     order: 2;
     flex: none;
-    height: 18px;
+    height: calc(18px * var(--sval-text-scale, 1));
     padding: 0 7px 0 5px;
     gap: 4px;
     border-radius: 9px;

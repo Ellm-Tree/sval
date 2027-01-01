@@ -76,6 +76,7 @@ const GROUPS = {
     "svalAddressBar",
     "svalAddressDisplay",
     "svalAddressPins",
+    "svalTextSize",
     "svalZoom",
     "svalFonts",
     "svalColors",
@@ -255,8 +256,8 @@ add_task(async function moved_settings_sit_where_people_look() {
   const sections = ui.view.sections("appearance");
   Assert.equal(
     sections.find(section => follows(heading, section)),
-    group("svalZoom"),
-    "over zoom"
+    group("svalTextSize"),
+    "over the text size"
   );
   for (const id of ["svalFonts", "svalColors", "svalScrolling"]) {
     Assert.ok(follows(heading, group(id)), `${id} is under it`);

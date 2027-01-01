@@ -479,7 +479,7 @@
   inset-inline-start: 15px;
   box-sizing: border-box;
   width: 13px;
-  height: 13px;
+  height: calc(13px * var(--sval-text-scale, 1));
   border-radius: 999px;
   background-color: var(--sval-on-bg);
   color: var(--sval-on-ink);
@@ -1545,7 +1545,7 @@ button.sval-prot-row {
   display: flex;
   flex: none;
   align-items: center;
-  height: 18px;
+  height: calc(18px * var(--sval-text-scale, 1));
   white-space: nowrap;
   padding: 0 7px;
   border-radius: 999px;
@@ -1747,8 +1747,8 @@ button.sval-prot-row {
 :is(.sval-site-hidden-count, .sval-prot-owner-count) {
   display: grid;
   place-items: center;
-  height: 20px;
-  min-width: 20px;
+  height: calc(20px * var(--sval-text-scale, 1));
+  min-width: calc(20px * var(--sval-text-scale, 1));
   box-sizing: border-box;
   padding: 0 7px;
   border: 1px solid var(--sval-prot-well-border);

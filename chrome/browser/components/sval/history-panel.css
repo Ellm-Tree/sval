@@ -233,7 +233,7 @@ sval-history-panel {
 .sval-history-row > .sval-chip {
   flex: none;
   max-width: 32%;
-  height: 20px;
+  height: calc(20px * var(--sval-text-scale, 1));
   line-height: 20px;
   font-size: 11px;
 }

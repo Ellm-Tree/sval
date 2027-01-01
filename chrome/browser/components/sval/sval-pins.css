@@ -395,8 +395,8 @@
     --sval-keycap-ink: currentColor;
     --sval-keycap-ring: color-mix(in srgb, currentColor 50%, transparent);
     --sval-keycap-fill: color-mix(in srgb, currentColor 20%, transparent);
-    height: 18px;
-    min-width: 18px;
+    height: calc(18px * var(--sval-text-scale, 1));
+    min-width: calc(18px * var(--sval-text-scale, 1));
     padding: 0 3px;
     line-height: 16px;
     letter-spacing: 0;

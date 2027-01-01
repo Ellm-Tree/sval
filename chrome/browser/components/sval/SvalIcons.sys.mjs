@@ -225,6 +225,7 @@ export const ICONS = Object.freeze({
   spellcheck: "icons/spell-check.svg",
   language: "header-icons/languages.svg",
   zoom: "icons/search.svg",
+  "text-size": "icons/type.svg",
   fonts: "icons/text-cursor.svg",
   "address-bar": "icons/link.svg",
   suggestions: "icons/message-square-text.svg",

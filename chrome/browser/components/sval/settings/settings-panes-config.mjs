@@ -62,6 +62,7 @@ export const PANES = [
       "svalAddressDisplay",
       "svalAddressPins",
       { heading: "settings-heading-accessibility" },
+      "svalTextSize",
       "svalZoom",
       "svalFonts",
       "svalColors",

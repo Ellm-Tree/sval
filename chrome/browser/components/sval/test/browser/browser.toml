@@ -1390,6 +1390,8 @@ run-if = ["os == 'linux'", "os == 'mac'"]
 
 ["browser_sval_test_waits.js"]
 
+["browser_sval_text_size.js"]
+
 ["browser_sval_theme_setting.js"]
 
 ["browser_sval_themes_settings.js"]

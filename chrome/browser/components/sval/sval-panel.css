@@ -612,7 +612,8 @@
 
   &[data-layout="wide"][data-at="below"]:not([data-names="none"]) {
     --sval-strip-tile: 58px;
-    --sval-strip-height: 86px;
+    /* The name's line under the tile grows with the text. */
+    --sval-strip-height: calc(70px + 16px * var(--sval-text-scale, 1));
     --sval-strip-icon: 66px;
     --sval-strip-gap: 2px;
   }
@@ -639,7 +640,7 @@
    in the column of the groups' twisties. */
 .sval-strip-label {
   position: relative;
-  height: 24px;
+  height: calc(24px * var(--sval-text-scale, 1));
   margin: 0 0 -2px;
   padding-inline: 24px 6px;
   display: flex;
@@ -657,7 +658,8 @@
 
   > .sval-strip-fold {
     position: absolute;
-    inset-block-start: 0;
+    inset-block: 0;
+    margin-block: auto;
     inset-inline-start: 0;
   }
 }
@@ -665,7 +667,7 @@
 .sval-strip-heading {
   order: 1;
   min-width: 0;
-  height: 24px;
+  height: calc(24px * var(--sval-text-scale, 1));
   line-height: 24px;
   overflow: hidden;
   color: var(--text-color-deemphasized);
@@ -679,7 +681,7 @@
 .sval-strip-peek {
   display: none;
   min-width: 0;
-  height: 24px;
+  height: calc(24px * var(--sval-text-scale, 1));
   align-items: center;
   gap: 6px;
   font-size: 13px;
@@ -936,7 +938,7 @@
 
 /* The current Workspace's name under the track, where the items show none. */
 .sval-strip-caption {
-  height: 16px;
+  height: calc(16px * var(--sval-text-scale, 1));
   padding: 0 4px;
   overflow: hidden;
   font-size: 12px;
@@ -1078,8 +1080,8 @@
   position: absolute;
   inset-inline-end: -6px;
   bottom: -2px;
-  min-width: 15px;
-  height: 15px;
+  min-width: calc(15px * var(--sval-text-scale, 1));
+  height: calc(15px * var(--sval-text-scale, 1));
   box-sizing: border-box;
   padding-inline: 3px;
   place-items: center;
@@ -1433,6 +1435,7 @@
 .sval-panel-header {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xxsmall);
   margin-inline: var(--sval-panel-start) var(--sval-panel-end);
@@ -1447,10 +1450,14 @@
   height: 0;
 }
 
-/* New tab and New group share the row equally. */
+/* New tab and New group share the row equally. Larger text asks for a width
+ * that holds the icon and the words, and in a panel too narrow for two of
+ * those, New group wraps onto a row of its own. At the usual size the width
+ * asked for is zero, so the two always share. */
 .sval-newtab {
   --sval-ico: var(--sval-i-plus);
-  flex: 1 1 0;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  flex: 1 1 min(32px + 64px * var(--sval-text-scale, 1), 1000px * (var(--sval-text-scale, 1) - 1));
   min-width: 0;
   display: flex;
   align-items: center;
@@ -2761,7 +2768,7 @@
 /* A named split's caption, over the panes, starting where the first
  * favicon does: the tray's 1px edge, its 2px inset and the tile's 5px. */
 .sval-split-name {
-  height: 20px;
+  height: calc(20px * var(--sval-text-scale, 1));
   line-height: 20px;
   padding-inline-start: 8px;
   font-size: 11px;
@@ -2782,7 +2789,8 @@
   display: flex;
   gap: 2px;
   box-sizing: border-box;
-  height: 28px;
+  /* Its padding and edges, and the line of text in a tile. */
+  height: max(28px, 6px + 18px * var(--sval-text-scale, 1));
   min-width: 0;
   padding: 2px;
   border: 1px solid var(--sval-split-border);

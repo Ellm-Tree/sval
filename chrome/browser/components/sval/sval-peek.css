@@ -204,8 +204,8 @@
   position: absolute;
   top: -3px;
   inset-inline-start: 14px;
-  min-width: 14px;
-  height: 14px;
+  min-width: calc(14px * var(--sval-text-scale, 1));
+  height: calc(14px * var(--sval-text-scale, 1));
   padding: 0 3px;
   box-sizing: border-box;
   border-radius: 999px;

@@ -154,6 +154,12 @@ settings-theme-manage = Manage themes
 
 ## Appearance: Accessibility
 
+settings-text-size-label = Text size
+settings-text-size-description = Choose how large the text is in { -brand-short-name }'s windows, menus, and dialogs. Websites stay the same size.
+settings-text-size-keywords = bigger larger font accessibility
+# Variables:
+#   $percent (Number) - A text size, such as 125.
+settings-text-size-option = { $percent }%
 settings-zoom-label = Zoom
 settings-zoom-description = Websites open at this size.
 settings-zoom-default = Default zoom

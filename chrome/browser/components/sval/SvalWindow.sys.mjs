@@ -41,6 +41,7 @@ import { SvalSidebar } from "moz-src:///browser/components/sval/SvalSidebar.sys.
 import { SvalTabs } from "moz-src:///browser/components/sval/SvalTabs.sys.mjs";
 import { SvalTabSwitcher } from "moz-src:///browser/components/sval/SvalTabSwitcher.sys.mjs";
 import { SvalCtrlTab } from "moz-src:///browser/components/sval/SvalCtrlTab.sys.mjs";
+import { SvalTextSize } from "moz-src:///browser/components/sval/SvalTextSize.sys.mjs";
 import { SvalTabHoverPreview } from "moz-src:///browser/components/sval/SvalTabHoverPreview.sys.mjs";
 import {
   isHandedToAgent,
@@ -684,6 +685,8 @@ export const SvalWindow = {
     // Every window shows its tabs in Sval's panel or holds one page, as a
     // Peek does, so none draws Firefox's strip.
     SvalFirefox.hideTabStrip(win);
+
+    SvalTextSize.mount(win);
 
     const quick = SvalPeek.isOpening(win);
     if (quick) {

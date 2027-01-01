@@ -53,6 +53,8 @@
       "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
     SWITCHER_KINDS: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
     SWITCHER_PREF: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
+    TEXT_SIZE_PREF: "moz-src:///browser/components/sval/SvalTextSize.sys.mjs",
+    TEXT_SIZES: "moz-src:///browser/components/sval/SvalTextSize.sys.mjs",
     stripTranslate: "moz-src:///browser/components/sval/SvalPanelModel.sys.mjs",
     SECTION_LIMIT_PREFS:
       "moz-src:///browser/components/sval/SvalLauncherPrefs.sys.mjs",
@@ -286,6 +288,11 @@
         deps: ["svalSwitcher"],
         visible: onStrip,
       });
+      prefSetting("svalTextSize", lazy.TEXT_SIZE_PREF, {
+        type: "int",
+        get: size => String(size),
+        set: size => Number(size),
+      });
       prefSetting("svalUrlbarDisplay", lazy.DISPLAY_PREF, { type: "string" });
       for (const { key } of ADDRESS_PINS) {
         const pref = lazy.SvalSiteControls.PINS_PREF;
@@ -368,6 +375,32 @@
               },
               options: plainOptions(
                 ["1", "2", "3", "4", "6", "8"].map(n => [n, n])
+              ),
+            },
+          ],
+        },
+        svalTextSize: {
+          headingLevel: 2,
+          icon: "text-size",
+          controlAttrs: {
+            label: text("settings-text-size-label"),
+            description: text("settings-text-size-description"),
+            searchkeywords: text("settings-text-size-keywords"),
+          },
+          items: [
+            {
+              id: "svalTextSize",
+              control: "sval-choice",
+              controlAttrs: {
+                name: "sval-text-size",
+                look: "segments",
+                label: text("settings-text-size-label"),
+              },
+              options: plainOptions(
+                lazy.TEXT_SIZES.map(percent => [
+                  String(percent),
+                  text("settings-text-size-option", { percent }),
+                ])
               ),
             },
           ],
