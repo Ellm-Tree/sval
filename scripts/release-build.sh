@@ -26,7 +26,9 @@
 #                        Windows files are unsigned
 #
 # OUT gets PLATFORM/, as release-compile.sh fills it, and linux64/ also gets
-# source-mpl.tar.xz, the source of the MPL 2.0 files (scripts/mpl-source.py).
+# source-mpl.tar.xz, the source of the MPL 2.0 files (scripts/mpl-source.py),
+# and langpacks/, the release's language packs, when the checkout has
+# translations (scripts/release-langpacks.sh).
 set -euo pipefail
 
 PLATFORM="${1:?usage: $0 PLATFORM OUT}"
@@ -92,6 +94,13 @@ run() {
 
 echo "==> Engine, upstream and patches"
 run './scripts/build-core-wasm.sh && ./scripts/fetch-upstream.sh && ./scripts/apply-patches.sh'
+# The language packs are the same for every platform, so one build makes
+# them, and before its compile: a missing or stale translation fails the
+# release here.
+if [[ "$PLATFORM" == linux64 ]]; then
+  echo "==> Language packs"
+  run "./scripts/release-langpacks.sh $OUT/$PLATFORM"
+fi
 # The machine's memory, swap and disk in use through the compile, sampled
 # every 5 seconds, printed every 5 minutes and as peaks at the end: a full-LTO
 # link holds the most memory of any step, and the machine is sized by it.
