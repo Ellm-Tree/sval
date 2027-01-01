@@ -43,3 +43,14 @@ paths = [
 ]
 regexTarget = "line"
 regexes = ['''^\s*(const DROPBOX_KEY|pub const APP_KEY: &str) = "[a-z0-9]{15}";$''']
+
+# A translation's stamp file maps each message id to a short hash of the
+# English the translation is of (`build-langpack.py --stamp`). A message id
+# with "key" in it, such as `launcher-keys-split`, reads to the
+# generic-api-key rule as an assignment to a key.
+[[allowlists]]
+description = "message ids and English hashes in a translation's stamp file"
+condition = "AND"
+paths = ['''^l10n/[A-Za-z-]+/[\w-]+\.ftl\.source\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"[a-z0-9-]+": "[0-9a-f]{16}",?$''']

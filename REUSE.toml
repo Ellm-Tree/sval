@@ -37,6 +37,7 @@ path = [
   "mobile/ios/Licenses.json",
   "chrome/toolkit/mozapps/update/updater/*.der",
   "packaging/linux/repository/sval-archive-keyring.asc",
+  "l10n/**/*.source.json",
 ]
 SPDX-FileCopyrightText = "2026 Ellm Tree, Inc."
 SPDX-License-Identifier = "AGPL-3.0-only WITH AdditionRef-sval-app-store"
@@ -496,6 +497,15 @@ path = [
   "chrome/browser/components/sval/browser-statuspanel.js",
   "chrome/browser/components/sval/browser-tabbarvisibility.js",
 ]
+SPDX-FileCopyrightText = ["Mozilla contributors", "2026 Ellm Tree, Inc."]
+SPDX-License-Identifier = "MPL-2.0"
+
+# Sval's translations of the Firefox messages it reworded, each file made
+# from Mozilla's translation of the same file in firefox-l10n, with the record
+# scripts/build-langpack.py keeps beside each, and each locale's brand.ftl, a
+# translation of the branding file above.
+[[annotations]]
+path = ["l10n/*/firefox/**", "l10n/*/brand.ftl", "l10n/*/brand.ftl.source.json"]
 SPDX-FileCopyrightText = ["Mozilla contributors", "2026 Ellm Tree, Inc."]
 SPDX-License-Identifier = "MPL-2.0"
 

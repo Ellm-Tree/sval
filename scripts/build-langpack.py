@@ -28,6 +28,9 @@ Sval's translations live in l10n/<locale>/:
     <file>.source.json      for each of those, each message's id and a hash
                             of the English it translates; --stamp writes it
 
+Any other file there, such as a glossary, is the translators' own and is
+ignored.
+
 A message whose English differs from its stamp is stale and stays out of the
 pack, as does one en-US lacks. A message with no translation shows in
 English. --check names the missing, stale and obsolete ones, and needs
@@ -87,6 +90,10 @@ SVAL_DIRS = {
 # translation of them.
 NOT_PACKED = ("browser/installer/", "browser/updater/", "browser/branding/")
 NAMES = re.compile("Firefox|Mozilla")
+# The formats a translation under l10n/<locale>/ is in. A locale's directory
+# also holds what its translators wrote for each other, which --check passes
+# over.
+TRANSLATIONS = (".ftl", ".properties")
 # What `package-langpack-%` in toolkit/locales/l10n.mk zips, and leaves out.
 PACK_DIRS = ("browser", "chrome", "localization")
 PACK_SKIPS = (".manifest", ".js", ".ini")
@@ -409,7 +416,8 @@ def check(args):
         root = args.l10n / locale
         for path in sorted(root.rglob("*")) if root.is_dir() else []:
             rel = path.relative_to(root).as_posix()
-            if path.is_file() and rel.removesuffix(".source.json") not in known:
+            translation = rel.removesuffix(".source.json")
+            if path.is_file() and translation.endswith(TRANSLATIONS) and translation not in known:
                 report["obsolete"].append(rel)
         for name, lines in report.items():
             print(f"{locale}: {len(lines)} {name}")

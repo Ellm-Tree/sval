@@ -162,6 +162,9 @@ SVAL_L10N = {
         LICENSE + "panel-title = Seitenleiste\npanel-stale = Alte Worte\npanel-gone = Weg\n"
     ),
     "de/old.ftl": LICENSE + "old = Alt\n",
+    "de/old.properties.source.json": "{}\n",
+    "de/GLOSSARY.md": "# Terms\n",
+    "de/firefox/notes.txt": "Notes\n",
     "de/firefox/browser/browser/browser.ftl": "reworded = Svals Worte\nremoved = Nicht mehr\n",
     "de/firefox/browser/chrome/browser/browser.properties": "reworded=Svals Worte\n",
 }
@@ -365,13 +368,19 @@ class BuildLangpack(unittest.TestCase):
                 "  tabs.ftl: tabs-close",
                 "de: 1 stale",
                 "  panel.ftl: panel-stale",
-                "de: 3 obsolete",
+                "de: 4 obsolete",
                 "  firefox/browser/browser/browser.ftl: removed",
                 "  panel.ftl: panel-gone",
                 "  old.ftl",
+                "  old.properties.source.json",
             ],
         )
         self.run_script("--check", "--strict", status=1)
+
+    def test_check_passes_over_what_is_not_a_translation(self):
+        report = self.run_script("--check", "--l10n-base", str(self.mozilla))
+        self.assertNotIn("GLOSSARY.md", report)
+        self.assertNotIn("notes.txt", report)
 
     def test_list_names_each_pack(self):
         out = self.out / "list"
