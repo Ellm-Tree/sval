@@ -211,6 +211,16 @@ fi
 # needs the tree as well, and so does the test of the release step that runs it.
 python3 "$REPO_ROOT/scripts/build-langpack-test.py" || checker_status=$?
 python3 "$REPO_ROOT/scripts/release-langpacks-test.py" || checker_status=$?
+# Every language under l10n/ has each message of the English as it stands. A
+# release refuses a language that lacks one (scripts/release-langpacks.sh),
+# so the change that adds or rewords English carries its translations.
+if ! python3 -I "$REPO_ROOT/scripts/build-langpack.py" --tree "$SRC" --check --strict; then
+  echo "error: a translation under l10n/ is missing or stale, as listed above." >&2
+  echo "       Translate each message in l10n/<language>/, following that" >&2
+  echo "       language's GLOSSARY.md, then record the English it is of:" >&2
+  echo "         python3 -I scripts/build-langpack.py --tree build/firefox --stamp --locale <language>" >&2
+  checker_status=1
+fi
 # A custom property Sval's CSS sets for Firefox is one the tree's Firefox
 # reads (scripts/check-css-tokens.py says why).
 tokens_status=0

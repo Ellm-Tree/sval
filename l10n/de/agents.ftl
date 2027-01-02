@@ -46,6 +46,26 @@ agents-ask-remove-notes = Agent „{ $agent }“ möchte Markup-Notizen entferne
 agents-ask-remembered = { -brand-short-name } merkt sich Ihre Antwort. Sie können die Antwort unter Einstellungen › Agenten ändern.
 agents-ask-remembered-site = { -brand-short-name } merkt sich Ihre Antwort für { $site }. Sie können die Antwort unter Einstellungen › Agenten ändern.
 
+## A notice that an agent's files were replaced after Sval checked them.
+## Variables:
+##   $agent (String) - The agent's name.
+##   $site (String) - The site the files were for.
+##   $files (String) - The files' names, as a list.
+##   $count (Number) - How many files $files names.
+
+agents-files-replaced-title =
+    { $count ->
+        [one] { -brand-short-name } hat eine ausgetauschte Datei blockiert
+       *[other] { -brand-short-name } hat ausgetauschte Dateien blockiert
+    }
+agents-files-replaced =
+    { $count ->
+        [one] Agent „{ $agent }“ wollte { $files } auf { $site } hochladen. Nachdem { -brand-short-name } den Upload geprüft hatte, wurde { $files } durch eine andere Datei ersetzt. { -brand-short-name } hat die ersetzte Datei deshalb blockiert.
+       *[other] Agent „{ $agent }“ wollte { $files } auf { $site } hochladen. Nachdem { -brand-short-name } den Upload geprüft hatte, wurden { $files } durch andere Dateien ersetzt. { -brand-short-name } hat die ersetzten Dateien deshalb blockiert.
+    }
+agents-files-replaced-settings = Agenten-Einstellungen
+agents-files-replaced-dismiss = Schließen
+
 ## A question about a link that opens another app. The link follows the
 ## detail.
 ## Variables:
