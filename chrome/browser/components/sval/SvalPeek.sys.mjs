@@ -384,8 +384,9 @@ export function idleText(minutes) {
 
 /**
  * How a workspace is named on the open button and in its menu: "Home
- * Workspace", or a name that already ends in the word the language adds
- * (`peek-workspace-word`) as it is.
+ * Workspace", or a name that already begins or ends with the word the
+ * language adds (`peek-workspace-word`) as it is. A language that puts the
+ * word first names its Workspaces "Workspace par défaut".
  *
  * @param {string} name
  * @returns {string}
@@ -393,7 +394,8 @@ export function idleText(minutes) {
 export function workspaceTitle(name) {
   const locale = Services.locale.appLocaleAsBCP47;
   const word = text("peek-workspace-word").toLocaleLowerCase(locale);
-  return name.trim().toLocaleLowerCase(locale).endsWith(word)
+  const lower = name.trim().toLocaleLowerCase(locale);
+  return lower.endsWith(word) || lower.startsWith(word)
     ? name
     : text("peek-workspace-title", { name });
 }

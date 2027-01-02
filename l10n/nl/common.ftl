@@ -1,0 +1,247 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+### Text that several parts of the browser share, and small pieces with no
+### file of their own: keys and shortcuts, color names, the emoji picker,
+### the message that the browser can't save, the list and choice controls,
+### and Home's Favorites.
+
+## Keys and shortcuts
+
+# The name of the Space key and of the Menu key, where a shortcut is shown.
+keys-name-space = spatiebalk
+keys-name-menu = menutoets
+# The tooltip of the button that shows or hides the Workspace panel.
+keys-panel-toggle = Workspaces tonen of verbergen
+# A button's tooltip when its command has a keyboard shortcut.
+# Variables:
+#   $label (String) - The button's name.
+#   $shortcut (String) - The shortcut, such as "Ctrl+Shift+C".
+keys-tooltip-with-shortcut = { $label } ({ $shortcut })
+# A click made with keys held down, as Settings' Keyboard shortcuts pane and
+# a link's menu name one: "⌥-click" on macOS, "Alt+click" elsewhere.
+# Variables:
+#   $held (String) - The keys held. On macOS they are glyphs, such as "⌥".
+#     Elsewhere they are words that end in "+", such as "Ctrl+Alt+".
+keys-click =
+    { PLATFORM() ->
+        [macos] { $held }-klik
+       *[other] { $held }klik
+    }
+# Items of the Tab menu. Each is the name of a command in the site menu,
+# site-controls-remove-name and site-controls-snip-name, with an ellipsis
+# because the command waits for a choice in the page.
+keys-mode-menu-remove = Verwijderen van deze website…
+keys-mode-menu-snip = Snip…
+
+## The names of the colors a Workspace or a group can take, where the name
+## stands alone, as on a swatch.
+
+color-name-red = Rood
+color-name-orange = Oranje
+color-name-yellow = Geel
+color-name-green = Groen
+color-name-cyan = Cyaan
+color-name-blue = Blauw
+color-name-purple = Paars
+color-name-pink = Roze
+color-name-gray = Grijs
+color-name-black = Zwart
+color-name-custom = Aangepaste kleur
+
+## The same names inside a sentence, as in a row's description read by a
+## screen reader: "group, red, 3 tabs".
+
+color-in-sentence-red = rood
+color-in-sentence-orange = oranje
+color-in-sentence-yellow = geel
+color-in-sentence-green = groen
+color-in-sentence-cyan = cyaan
+color-in-sentence-blue = blauw
+color-in-sentence-purple = paars
+color-in-sentence-pink = roze
+color-in-sentence-gray = grijs
+color-in-sentence-black = zwart
+color-in-sentence-custom = aangepaste kleur
+
+## The emoji picker's skin tones. Each tone has its name, shown as a tooltip,
+## and the name a screen reader says.
+
+emoji-tone-default = Standaard
+emoji-tone-default-label = Standaardhuidskleur
+emoji-tone-light = Licht
+emoji-tone-light-label = Lichte huidskleur
+emoji-tone-medium-light = Middellicht
+emoji-tone-medium-light-label = Middellichte huidskleur
+emoji-tone-medium = Medium
+emoji-tone-medium-label = Medium huidskleur
+emoji-tone-medium-dark = Middeldonker
+emoji-tone-medium-dark-label = Middeldonkere huidskleur
+emoji-tone-dark = Donker
+emoji-tone-dark-label = Donkere huidskleur
+
+## The emoji picker's groups, as headings
+
+emoji-group-smileys = Smileys en emotie
+emoji-group-people = Mensen en lichaam
+emoji-group-animals = Dieren en natuur
+emoji-group-food = Eten en drinken
+emoji-group-travel = Reizen en plaatsen
+emoji-group-activities = Activiteiten
+emoji-group-objects = Objecten
+emoji-group-symbols = Symbolen
+emoji-group-flags = Vlaggen
+
+## The emoji picker's own parts
+
+# The picker's title.
+emoji-picker-title = Emoji
+# The picker's name, said by a screen reader.
+emoji-picker =
+    .aria-label = Emoji
+# The search field's name and the words in it while it is empty.
+emoji-search =
+    .placeholder = Emoji zoeken
+    .aria-label = Emoji zoeken
+# The name of the row of skin tones.
+emoji-tones =
+    .aria-label = Huidskleur
+# The name of the grid of emoji.
+emoji-grid =
+    .aria-label = Emoji
+# Shown when a search finds no emoji.
+emoji-no-match = Geen overeenkomende emoji.
+# The button that removes the chosen emoji.
+emoji-remove = Geen emoji
+emoji-cancel = Annuleren
+
+## The dialog that picks one item of a long list
+
+list-picker-cancel = Annuleren
+
+## The message that interrupts when the browser can't save or open this
+## device's own copy of the Workspaces. Each title also shows in the
+## Workspace panel's footer.
+
+critical-save-title = { -brand-short-name } kan uw wijzigingen niet opslaan
+critical-save-warning = { -brand-short-name } bewaart de wijzigingen die u aanbrengt niet.
+critical-save-try-again = Opnieuw proberen
+critical-open-title = { -brand-short-name } kan uw Workspaces niet openen
+critical-open-restart = Herstarten
+critical-open-restore = Herstellen uit reservekopie…
+# Shown once after an update, when Restore Sync Data From Before the Update
+# failed.
+critical-restore-before-update-title = { -brand-short-name } kon de synchronisatiegegevens van vóór de update niet herstellen
+critical-restore-before-update-body = { -brand-short-name } blijft synchroniseren met uw gegevens van na de update.
+critical-restore-before-update-ok = OK
+
+## The Help menu's item that records the browser's performance, by whether
+## a recording is running.
+
+profiler-record = Prestaties opnemen
+profiler-save = Prestatieopname opslaan
+
+## The address field
+
+# The tooltip of the button that copies the page's address, and the name of
+# the group that holds that button and Copy Clean Address.
+launcher-copy-address = Adres kopiëren
+launcher-copies-label = Kopiëren
+# The button that switches the field between a search's words and the
+# address of its results page.
+search-flip-show-address = Adres tonen
+search-flip-show-search = Zoekopdracht tonen
+# The button beside a page's address that opens the site's protections.
+page-address-privacy = Privacy en beveiliging
+
+## The About window
+
+# The button that shows the person's card, which opens the card.
+about-card-button = Uw { -brand-short-name }-kaart
+
+## A card, said to a screen reader.
+## Variables:
+##   $name (String) - The card's name, such as "The Wandering Comet".
+##   $years (Number) - How many years the card counts.
+##   $arcYears (Number) - How many of those years were spent on Arc, another
+##     browser.
+
+# A card made today, before its first year.
+card-label-day-one = { $name }, dag één
+card-label-years = { $years ->
+    [one] { $name }, { $years } jaar
+   *[other] { $name }, { $years } jaar
+}
+# Every year was on Arc.
+card-label-years-on-arc = { $years ->
+    [one] { $name }, { $years } jaar op Arc
+   *[other] { $name }, { $years } jaar op Arc
+}
+card-label-years-some-on-arc = { $years ->
+    [one] { $name }, { $years } jaar, waarvan { $arcYears } op Arc
+   *[other] { $name }, { $years } jaar, waarvan { $arcYears } op Arc
+}
+
+## Forget About This Site
+
+# Added to the confirmation: this device can't reach a visit that another
+# device has not shared yet.
+history-forget-note = Een deel van de geschiedenis van deze website kan op uw andere apparaten blijven staan.
+
+## A list whose rows can be dragged into another order, a group of choices,
+## and a search field.
+## Variables:
+##   $label (String) - The name of the row that moved.
+##   $position (Number) - The row's place in the list, counted from 1.
+##   $count (Number) - How many rows the list has.
+
+# Said to a screen reader after a row moves.
+elements-list-moved = { $label } verplaatst naar positie { $position } van { $count }
+# The same, for a row with no name.
+elements-list-item-moved = Item verplaatst naar positie { $position } van { $count }
+# The tooltip of a row's grip.
+elements-list-grip = Sleep om te verplaatsen, of ga met Tab naar deze greep en druk op Pijl omhoog of Pijl omlaag
+# Shown when a form needs one of a group of choices and none is chosen.
+elements-choice-missing = Kies een van deze opties.
+# The button in a search field that empties it: its name and its tooltip.
+elements-field-clear-search = Zoekopdracht wissen
+
+## Favorites on the Home page.
+## Variables:
+##   $name (String) - The name of the folder the button goes back to.
+##   $position (Number) - The favorite's place in the row, counted from 1.
+##   $count (Number) - How many favorites the row has.
+
+# The button in an open folder that goes back to the folder around it.
+home-favorites-back-to = Terug naar { $name }
+# Said to a screen reader after a favorite moves.
+home-favorites-moved = Verplaatst naar positie { $position } van { $count }
+
+## The Home page, which a new tab shows, and the page a new tab shows in a
+## private window.
+
+# The tab's title.
+home-title = Nieuw tabblad
+home-private-title = Nieuw privétabblad
+# The page's name, said by a screen reader where the page draws its mark.
+home-brand =
+    .aria-label = { -brand-short-name }
+home-private-brand =
+    .aria-label = { -brand-short-name }, privévenster
+# The search field's name until the address bar's own words arrive.
+home-search =
+    .aria-label = Zoeken
+# The name of the button that searches for what the field holds.
+home-search-go =
+    .aria-label = Ga
+# The name of the row of pins.
+home-favorites-row =
+    .aria-label = Pins
+# Shown in place of the row while the Workspace has no pin.
+home-favorites-empty = De pins van deze Workspace verschijnen hier.
+# The button in an open folder that opens every favorite the folder holds.
+home-favorites-open-all = Alle openen
+home-favorites-folder-empty = Deze map is leeg.
+# The switch at the page's foot that shows or hides the row.
+home-favorites-switch = Pins tonen
+home-private-note = Privévenster. { -brand-short-name } houdt geen geschiedenis bij, en onthoudt of synchroniseert geen enkel tabblad van dit venster. Cookies en websitegegevens blijven bewaard tot u het privévenster sluit.

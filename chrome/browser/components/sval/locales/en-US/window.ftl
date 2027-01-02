@@ -582,12 +582,12 @@ peek-switcher-close-all = Close all Peeks
 ##     it, such as "Home Workspace".
 ##   $click (String) - A click with its key, such as "Shift+click".
 
-# How a Workspace is named here. A name that already ends in
+# How a Workspace is named here. A name that already begins or ends with
 # peek-workspace-word stands as it is.
 peek-workspace-title = { $name } Workspace
 # The word peek-workspace-title adds, which { -brand-short-name } looks for
-# at the end of a Workspace's name, in capitals or not, so that "Default
-# Workspace" is not named "Default Workspace Workspace".
+# at the start and the end of a Workspace's name, in capitals or not, so that
+# "Default Workspace" is not named "Default Workspace Workspace".
 peek-workspace-word = Workspace
 peek-untitled-workspace = Untitled Workspace
 # The words on the button. A narrow window shows $name alone and leaves the

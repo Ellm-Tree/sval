@@ -1047,3 +1047,17 @@ add_task(async function a_peek_opens_at_its_default_size() {
     `the peek opens ${place.width} by ${place.height}`
   );
 });
+
+add_task(async function a_name_that_holds_the_word_stands_as_it_is() {
+  Assert.equal(workspaceTitle("Work"), "Work Workspace", "the word is added");
+  Assert.equal(
+    workspaceTitle("Default workspace"),
+    "Default workspace",
+    "a name that ends with the word stands"
+  );
+  Assert.equal(
+    workspaceTitle("Workspace par défaut"),
+    "Workspace par défaut",
+    "a name that begins with the word stands"
+  );
+});

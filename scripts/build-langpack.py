@@ -90,6 +90,8 @@ SVAL_DIRS = {
 # translation of them.
 NOT_PACKED = ("browser/installer/", "browser/updater/", "browser/branding/")
 NAMES = re.compile("Firefox|Mozilla")
+# Mozilla's translators of a language, credited by name.
+CREDITS = "browser/langpack-metadata.ftl"
 # The formats a translation under l10n/<locale>/ is in. A locale's directory
 # also holds what its translators wrote for each other, which --check passes
 # over.
@@ -204,8 +206,11 @@ class Source:
 
         Beside `ours`, those are the messages where a translator wrote
         Firefox's or Mozilla's name and the English has neither: Sval ships
-        neither name as its own.
+        neither name as its own. The file that credits Mozilla's translators
+        names them, and keeps its credit.
         """
+        if self.mozilla == CREDITS:
+            return self.ours
 
         def named(entry):
             return NAMES.search(serialized(resource_of(self.resource.format, {(): entry})))

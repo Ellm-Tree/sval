@@ -1,0 +1,17 @@
+{
+  "blockedByCORP": "99772431f8ba2f4b",
+  "clientSocketMisconfiguration": "c632c9df48e762d0",
+  "confirmRepostPrompt": "acd05bb03b905cea",
+  "confirmRepostTitle": "c67ef4799d2c4430",
+  "connectionFailure": "13f87843891ea1ca",
+  "deniedPortAccess": "626c16288f72ffd7",
+  "fileNotFound": "c038267c523dd1a8",
+  "netOffline": "d86273b054e3f085",
+  "networkProtocolError": "f7b78ef628f22f18",
+  "proxyConnectFailure": "235d564b69a4c52a",
+  "proxyResolveFailure": "e8c99d0d676476fa",
+  "redirectLoop": "5d40379f5d97fbcd",
+  "resendButton.label": "5f4b1e2099d08e7a",
+  "sslv3Used": "4bec57b0351091e5",
+  "unknownProtocolFound": "5d9eff7fefc02b7f"
+}

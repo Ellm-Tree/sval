@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store
+# Copyright 2026 Ellm Tree, Inc.
+
+## The notice Firefox's ConfirmationHint shows on the favorite button when a
+## page is added to Favorites or removed from them.
+
+sval-favorites-hint-added = お気に入りに追加しました
+sval-favorites-hint-removed = お気に入りから削除しました
+sval-favorites-hint-already = すでにお気に入りにあります
+
+## The question Sval asks before a link whose address is a script becomes a
+## favorite. Cancel has focus.
+
+sval-favorites-bookmarklet-question = このお気に入りは、開いたときに表示中のページでスクリプトを実行します。このお気に入りを追加しますか？
+sval-favorites-bookmarklet-add = 追加
