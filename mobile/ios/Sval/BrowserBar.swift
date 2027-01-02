@@ -222,8 +222,10 @@ struct BrowserBar: View {
                 .glassCapsule(colors)
                 HStack(spacing: 0) {
                     addressRow(height: 36)
+                        .padding(.trailing, facts.translates || facts.reads ? BarShape.iconLead : 0)
                     if let media = frontMedia { speaker(media) }
                     if facts.translates { TranslateButton(colors: colors).frame(width: 36, height: 44) }
+                    if facts.reads { ReaderButton(colors: colors, on: facts.reading).frame(width: 36, height: 44) }
                     ReloadButton(reloads: facts.reloads).frame(width: 36, height: 44)
                 }
                 .padding(.horizontal, 4)
@@ -245,7 +247,7 @@ struct BrowserBar: View {
         }
         .foregroundStyle(colors.ink)
         .overlay(alignment: .top) {
-            BarNotices(colors: colors, asks: facts.asks).offset(y: BarNotices.rise)
+            BarNotices(colors: colors, asks: facts.asks, reading: facts.reading).offset(y: BarNotices.rise)
         }
         // Clear of the screen's rounded corners.
         .padding(.horizontal, BarShape.side)
@@ -480,12 +482,14 @@ struct BrowserBar: View {
 struct BarNotices: View {
     let colors: BarColors
     let asks: Bool
+    let reading: Bool
 
     var body: some View {
         VStack(spacing: Browser.overBarGap) {
-            MarkupCapsule(colors: colors)
+            // Both are the page's, which Reader View covers.
+            if !reading { MarkupCapsule(colors: colors) }
             DownloadCapsule(colors: colors)
-            TranslateOffer(colors: colors)
+            if !reading { TranslateOffer(colors: colors) }
             if asks { MediaAsk(colors: colors) }
         }
         .alignmentGuide(.top) { $0[.bottom] - RowMetrics.target }

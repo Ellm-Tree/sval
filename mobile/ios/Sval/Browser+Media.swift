@@ -631,6 +631,7 @@ extension Browser: PageOwner {
     func loaded(_ page: Page) {
         let id = page.tabId
         noteCommitForTrail(id, page.view)
+        model.reader.pageLoaded(id)
         downloads.forget(tab: id)
         mediaRefused[id] = nil
         askClosed.remove(id)

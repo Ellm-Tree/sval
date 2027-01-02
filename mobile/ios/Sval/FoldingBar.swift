@@ -41,7 +41,7 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         }
         // Above the full bar and the folded pill alike.
         .overlay(alignment: .top) {
-            BarNotices(colors: colors, asks: facts.asks).offset(y: BarNotices.rise)
+            BarNotices(colors: colors, asks: facts.asks, reading: facts.reading).offset(y: BarNotices.rise)
         }
     }
 
@@ -147,7 +147,8 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
         let media = speaker != nil || otherMediaInAddress != nil
         let room = address.width - inset
             - (folded ? BarShape.markSlot * k + (speaker != nil ? 30 * s : 0) : (reloads ? 40 * k : 8) + (media ? 36 * k : 0)
-                + (facts.translates ? 36 * k : 0))
+                + (facts.translates ? 36 * k : 0) + (facts.reads ? 36 * k : 0)
+                + (facts.translates || facts.reads ? BarShape.iconLead * k : 0))
         return ZStack(alignment: .leading) {
             row
                 // Built at the open address's height less its 6pt margins.
@@ -179,6 +180,9 @@ struct FoldingBar<Nav: View, Row: View, NewTab: View, WorkspaceButton: View, Wor
                         otherMediaInAddress
                     }
                     if facts.translates { TranslateButton(colors: colors, scale: k).frame(width: 36 * k, height: 44) }
+                    if facts.reads {
+                        ReaderButton(colors: colors, on: facts.reading, scale: k).frame(width: 36 * k, height: 44)
+                    }
                     ReloadButton(reloads: reloads, scale: k).frame(width: reloads ? 36 * k : 4, height: 44)
                         .opacity(reloads ? 1 : 0)
                 }

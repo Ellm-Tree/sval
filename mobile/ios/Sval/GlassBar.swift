@@ -103,6 +103,10 @@ struct BarShape: Equatable {
     static let gap: CGFloat = 6
     /// A mark to the label beside it inside one capsule.
     static let labelGap: CGFloat = 6
+    /// The address to the slot of a page button, such as Reader View's: the
+    /// room Reload's drawing leaves in its own slot, so the button has the
+    /// same gap on both sides.
+    static let iconLead: CGFloat = 10
     /// The bar from the screen's sides, clear of its rounded corners.
     static let side: CGFloat = 20
     /// The upright bar's foot above the screen's edge.

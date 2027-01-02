@@ -1783,6 +1783,29 @@ final class Page: NSObject, WKNavigationDelegate {
         rules.installed(protected: protected).forEach(controller.add)
     }
 
+    /// Follows a link of the page's article, which Reader View shows apart
+    /// from the page. The page's own document starts the load, so the site,
+    /// the referrer, a pin's rules and `signInToKagi` all see a link from
+    /// this page. The link is in no document, so the page's scripts never
+    /// see the click.
+    func follow(_ link: URL) {
+        view.callAsyncJavaScript("""
+            const a = document.createElement("a");
+            a.href = link;
+            a.click();
+            """, arguments: ["link": link.absoluteString], in: nil, in: .defaultClient)
+    }
+
+    /// What Reader View shows this page's article with: the page's own store
+    /// and the rules that block for it.
+    func articleConfiguration() -> WKWebViewConfiguration {
+        let configuration = WebStores.configuration(in: store)
+        configuration.applicationNameForUserAgent = Self.safariApplicationName
+        configuration.ignoresViewportScaleLimits = true
+        rules.installed(protected: protected).forEach(configuration.userContentController.add)
+        return configuration
+    }
+
     deinit {
         Diagnostics.log("tabs: a page was freed")
     }

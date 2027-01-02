@@ -29,6 +29,10 @@ struct BarFacts: Equatable {
     var reloads = false
     /// Whether the page in front is in a language the phone can translate.
     var translates = false
+    /// Whether the page in front is an article, which Reader View can show.
+    var reads = false
+    /// Whether Reader View shows over the page in front.
+    var reading = false
     var shield = ShieldState.plain
     /// How many of My filters' lines remove something on the page's site.
     var removals = 0
@@ -62,7 +66,10 @@ extension BarFacts {
         canGoForward = browser.canGoForward
         let url = browser.currentURL
         reloads = url != nil
-        translates = url != nil && browser.currentTabId.map { model.translation.foreign[$0] != nil } ?? false
+        reads = browser.frontReads
+        reading = browser.frontArticle != nil
+        // Translate works on the page, which Reader View covers.
+        translates = !reading && url != nil && browser.currentTabId.map { model.translation.foreign[$0] != nil } ?? false
         shield = ShieldState(url: url, rules: model.siteRules(private: browser.privateInFront))
         let host = url?.host()
         // My filters' lines that remove something on this site, which

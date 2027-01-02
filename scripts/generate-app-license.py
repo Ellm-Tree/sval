@@ -204,6 +204,9 @@ IOS_DATA = [
     JETBRAINS_MONO,
     OUTFIT,
 ]
+# The code the iPhone app carries outside its Rust library: name, version and
+# license.
+IOS_CODE = [("readability", "0.6.0", "Apache-2.0")]
 
 
 def shipped_crates(programs):
@@ -445,6 +448,11 @@ def render_ios(crates):
             component["source"] = repository
         components.append(component)
     license_text = lambda spdx: (REPO / "LICENSES" / f"{spdx}.txt").read_text(encoding="utf-8")
+    components += [
+        {"name": name, "version": version, "license": spdx, "texts": [text_id(license_text(spdx))]}
+        for name, version, spdx in IOS_CODE
+    ]
+    components.sort(key=lambda component: (component["name"], component["version"]))
     data = [
         {
             "name": name, "source": url, "license": spdx,

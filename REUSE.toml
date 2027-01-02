@@ -443,6 +443,13 @@ path = "chrome/toolkit/components/pdfjs/content/web/pdf-document.css"
 SPDX-FileCopyrightText = ["2014 Mozilla Foundation", "2026 Ellm Tree, Inc."]
 SPDX-License-Identifier = "Apache-2.0"
 
+# Mozilla's Readability, which finds the article Reader View shows in the
+# phone apps, copied unchanged from Firefox.
+[[annotations]]
+path = "mobile/reader/readability/**"
+SPDX-FileCopyrightText = ["2010 Arc90 Inc", "Mozilla contributors"]
+SPDX-License-Identifier = "Apache-2.0"
+
 # Mozilla's code, or Sval's modification of it. MPL 2.0 is per-file copyleft,
 # so each of these stays MPL 2.0 and keeps Mozilla's header.
 #

@@ -1,0 +1,180 @@
+/* SPDX-License-Identifier: AGPL-3.0-only WITH AdditionRef-sval-app-store */
+/* Copyright 2026 Ellm Tree, Inc. */
+
+:root {
+  --ground: #ffffff;
+  --ink: #15141a;
+  --muted: #5b5b66;
+  --link: #0061e0;
+  --rule: rgb(21 20 26 / 0.18);
+  --well: rgb(21 20 26 / 0.06);
+  color-scheme: light;
+  /* The device's own text size, which `--scale` then steps. */
+  font: -apple-system-body;
+  -webkit-text-size-adjust: none;
+}
+
+:root[data-theme="sepia"] {
+  --ground: #f4ecd8;
+  --ink: #43342a;
+  --muted: #6b5546;
+  --link: #0b4fa8;
+  --rule: rgb(67 52 42 / 0.25);
+  --well: rgb(67 52 42 / 0.08);
+}
+
+:root[data-theme="dark"] {
+  --ground: #1c1b22;
+  --ink: #fbfbfe;
+  --muted: #b1b1bd;
+  --link: #6cc7ff;
+  --rule: rgb(251 251 254 / 0.22);
+  --well: rgb(251 251 254 / 0.08);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    --ground: #1c1b22;
+    --ink: #fbfbfe;
+    --muted: #b1b1bd;
+    --link: #6cc7ff;
+    --rule: rgb(251 251 254 / 0.22);
+    --well: rgb(251 251 254 / 0.08);
+    color-scheme: dark;
+  }
+}
+
+html,
+body {
+  background: var(--ground);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+  /* The top leaves room for the button over the article. */
+  padding: 64px 20px 32px;
+  font-family: system-ui, sans-serif;
+  font-size: calc(1.06rem * var(--scale, 1));
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+:root[data-font="serif"] body {
+  font-family: ui-serif, serif;
+}
+
+main {
+  max-width: 36em;
+  margin: 0 auto;
+}
+
+header {
+  margin-bottom: 1.6em;
+  padding-bottom: 1.2em;
+  border-bottom: 1px solid var(--rule);
+}
+
+header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 1.5em 0 0.5em;
+  font-size: 1.1em;
+  line-height: 1.25;
+}
+
+h1.title {
+  margin: 0.3em 0 0.5em;
+  font-size: 1.7em;
+}
+
+.article h1,
+h2 {
+  font-size: 1.35em;
+}
+
+a {
+  color: var(--link);
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1em auto;
+}
+
+/* A small picture in a line of text, such as an equation. */
+p img[height],
+li img[height],
+span img[height] {
+  display: inline;
+  margin: 0;
+  vertical-align: middle;
+}
+
+figure {
+  margin: 1.5em 0;
+}
+
+figcaption,
+caption {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+blockquote {
+  margin: 1.2em 0;
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--rule);
+}
+
+pre,
+code,
+kbd,
+samp {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+pre {
+  padding: 0.8em 1em;
+  overflow-x: auto;
+  background: var(--well);
+  border-radius: 10px;
+}
+
+ul,
+ol {
+  padding-inline-start: 1.5em;
+}
+
+/* A wide table scrolls by itself. */
+table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+td,
+th {
+  padding: 0.4em 0.6em;
+  border: 1px solid var(--rule);
+  text-align: start;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+}

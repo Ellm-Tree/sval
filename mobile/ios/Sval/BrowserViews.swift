@@ -347,6 +347,8 @@ struct BrowserView: View {
                 .presentationDetents([.medium, .large])
         }
         .modifier(TranslatesPage(translation: model.translation))
+        .modifier(ReadsPage())
+        .onAppear { model.reader.onFailure = { toasts.show(Toast(text: "Couldn't open this page in Reader View")) } }
         .onAppear { model.translation.onFailure = { toasts.show(Toast(text: "Couldn't translate this page")) } }
         // What shows over the page and the sheets it opens take the
         // Workspace's colour, as the bar does.
@@ -390,6 +392,8 @@ struct BrowserView: View {
         case .star(let star):
             self.star(star)
         case .removeElement:
+            // The element is picked on the page, which Reader View covers.
+            if let id = browser.currentTabId { model.reader.close(id) }
             picking = browser.currentPage().flatMap(ElementPick.init(view:))
             Diagnostics.log("picker: \(picking == nil ? "no page to pick on" : "open")")
         }
@@ -562,8 +566,13 @@ struct BrowserView: View {
             // Tabs playing behind stay in the window even with no tab in
             // front, so switching to an empty Workspace doesn't stop them.
             let split = browser.splitInFront
-            FoldingPageStage(pages: browser.stagedPages(), showsFront: split == nil,
+            let article = browser.frontArticle
+            FoldingPageStage(pages: browser.stagedPages(), showsFront: split == nil && article == nil,
                              sideways: verticalSize == .compact, keyboard: keyboard, tint: theme.tint)
+            if let article {
+                ReaderStage(article: article, keyboard: keyboard, sideways: verticalSize == .compact,
+                            colors: BarColors(token: model.tint(of: workspace), dark: scheme == .dark))
+            }
             if let picking {
                 PickSurface(pick: picking, tint: UIColor(theme.accent))
             }
@@ -948,7 +957,7 @@ private struct ScrubLayer: View {
 /// The pages in the window, their foot covered by the bar as it stands,
 /// open or folded. It reads the fold itself, so the screen around it never
 /// reads the fold.
-private struct FoldingPageStage: View {
+struct FoldingPageStage: View {
     @Environment(AppModel.self) private var model
     let pages: [WKWebView]
     let showsFront: Bool

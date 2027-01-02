@@ -173,6 +173,7 @@ final class Browser {
     func endPrivateSession(_ ids: Set<String>) {
         for id in ids.union(pages.filter { $0.value.isPrivate }.keys) {
             pages.removeValue(forKey: id)?.close()
+            model.reader.pageLoaded(id)
             windowsOpening[id] = nil
             openers[id] = nil
             offloaded.forget(id)
@@ -1218,6 +1219,7 @@ final class Browser {
         borrowed = borrowed.filter { live($0.key) }
         steppingBorrowed = steppingBorrowed.filter(live)
         model.translation.keep(live)
+        model.reader.keep(live)
         // The launch shows this phone's own Workspace once the tree holds
         // it. A tab put in front before then would get a page the launch
         // leaves behind.

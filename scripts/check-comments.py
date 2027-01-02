@@ -28,10 +28,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Paths whose text is not Sval's comments: Mozilla's code in patches, prose,
-# data, and fixtures copied from other browsers.
+# Paths whose text is not Sval's comments: Mozilla's code in patches, its
+# Readability as published, prose, data, and fixtures copied from other
+# browsers.
 SKIP = re.compile(
-    r"^(patches|docs|LICENSES|build)/|\.(md|json|txt|svg|png|lock|patch)$|/test/xpcshell/data/"
+    r"^(patches|docs|LICENSES|build|mobile/reader/readability)/|\.(md|json|txt|svg|png|lock|patch)$|/test/xpcshell/data/"
 )
 
 SLASH = {".js", ".mjs", ".rs", ".c", ".cc", ".cpp", ".h", ".hh", ".mm", ".idl",

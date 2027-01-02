@@ -40,6 +40,15 @@ targets:
       # (`DesktopColor.swift`).
       - path: ../../chrome/browser/components/sval/SvalColor.sys.mjs
         buildPhase: resources
+      # Reader View's scripts and style, which the phone apps share.
+      - path: ../reader/readability/Readability.js
+        buildPhase: resources
+      - path: ../reader/readability/Readability-readerable.js
+        buildPhase: resources
+      - path: ../reader/reader.js
+        buildPhase: resources
+      - path: ../reader/reader.css
+        buildPhase: resources
       # What Settings › Licenses lists, which scripts/generate-app-license.py
       # --ios writes.
       - path: Licenses.json

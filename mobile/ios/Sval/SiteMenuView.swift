@@ -110,8 +110,11 @@ struct SiteMenuView: View {
                         .disabled(inPrivate)
                         removalRules(on: host)
                     }
-                    SheetSection("Zoom") {
-                        zoomRow
+                    // Reader View has a text size of its own.
+                    if model.browser.frontArticle == nil {
+                        SheetSection("Zoom") {
+                            zoomRow
+                        }
                     }
                     if DesktopSite.offered {
                         SheetSection { desktopRow(host) }
